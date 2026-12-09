@@ -20,6 +20,18 @@
   "coingeckoId": "optional-coingecko-coin-id",
   "accentColor": "#3465da",
   "methodologyNotes": "Explain how your publisher counts valid transactions, blocks, and finality.",
+  "reportingMethodology": {
+    "summary": "Plain-English explanation of how your team collects and calculates throughput, block time, and finality.",
+    "tpsUnit": "transactions",
+    "includesFailedTx": false,
+    "includesVoteTx": false,
+    "sustainedWindowLabel": "Rolling 60s window",
+    "burstWindowLabel": "Single highest block",
+    "finalityModel": "deterministic",
+    "finalityDefinition": "Explain when a transaction is irreversible on your network.",
+    "dataSource": "Public RPC / explorer API / node telemetry",
+    "methodologyUrl": "https://github.com/your-org/your-chainspecing-publisher"
+  },
   "publisherKeys": [
     {
       "id": "your-chain-2026-01",

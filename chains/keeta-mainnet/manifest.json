@@ -21,7 +21,19 @@
   "collectorRepoUrl": "https://github.com/KeetaNetwork/chainspecing",
   "coingeckoId": "keeta",
   "accentColor": "#ff886d",
-  "methodologyNotes": "Polled live via @keetanetwork/keetanet-client across all mainnet representatives (GET /node/stats). Tracks parallel operations/sec (TPS), parallel account blocks/sec (BPS), ops/block density, settlement latency histogram (P50/P95/mean), and multi-representative DAG skew.",
+  "methodologyNotes": "Polled live across mainnet representatives (GET /node/stats). Tracks parallel operations/sec (TPS), parallel account blocks/sec (BPS), ops/block density, settlement latency histogram (P50/P95/mean), and multi-representative DAG skew.",
+  "reportingMethodology": {
+    "summary": "Counts finalized parallel operations across all account block chains directly from active mainnet representatives (/node/stats), alongside concurrent account blocks/sec and live settlement latency histograms.",
+    "tpsUnit": "operations",
+    "includesFailedTx": false,
+    "includesVoteTx": false,
+    "sustainedWindowLabel": "Rolling 60s window",
+    "burstWindowLabel": "Peak 1s / burst window",
+    "finalityModel": "deterministic",
+    "finalityDefinition": "Representative quorum vote; transactions are irreversible immediately upon settlement.",
+    "dataSource": "Representative /node/stats across 4 mainnet representatives",
+    "methodologyUrl": "https://github.com/KeetaNetwork/chainspecing"
+  },
   "historicalBaseline": {
     "capturedAt": "2026-12-09T00:49:46Z",
     "maxTpsSustained": 823.9,

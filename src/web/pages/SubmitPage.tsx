@@ -22,6 +22,17 @@ const STEP2_MANIFEST = `{
   "theoreticalTps": 10000,
   "finalityLabel": "2s",
   "coingeckoId": "optional-coingecko-id",
+  "reportingMethodology": {
+    "summary": "How your team computes TPS, block time, and finality.",
+    "tpsUnit": "transactions",
+    "includesFailedTx": false,
+    "includesVoteTx": false,
+    "sustainedWindowLabel": "Rolling 60s window",
+    "burstWindowLabel": "Single highest block",
+    "finalityModel": "deterministic",
+    "finalityDefinition": "Irreversible after BFT quorum commit.",
+    "dataSource": "Public RPC / node telemetry"
+  },
   "publisherKeys": [
     {
       "id": "mychain-2026-01",

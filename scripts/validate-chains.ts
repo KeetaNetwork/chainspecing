@@ -46,8 +46,28 @@ export function loadAndValidateManifests(): { manifests: ChainManifest[]; errors
     }
     seenSlugs.add(raw.slug);
 
-    if (!raw.name || !raw.symbol || !raw.description || !raw.consensus || !raw.methodologyNotes) {
-      errors.push(`${dirName}: missing required metadata fields (name, symbol, description, consensus, methodologyNotes)`);
+    if (!raw.name || !raw.symbol || !raw.description || !raw.consensus) {
+      errors.push(`${dirName}: missing required metadata fields (name, symbol, description, consensus)`);
+    }
+    if (!raw.methodologyNotes && !raw.reportingMethodology?.summary) {
+      errors.push(`${dirName}: must provide reportingMethodology.summary (or methodologyNotes)`);
+    }
+    if (raw.reportingMethodology) {
+      const rm = raw.reportingMethodology;
+      const validUnits = ['transactions', 'operations', 'user-operations'];
+      const validFinality = ['deterministic', 'probabilistic', 'optimistic-rollup', 'zk-rollup'];
+      if (!rm.summary || !rm.dataSource || !rm.sustainedWindowLabel || !rm.finalityDefinition) {
+        errors.push(`${dirName}: reportingMethodology requires summary, dataSource, sustainedWindowLabel, and finalityDefinition`);
+      }
+      if (!validUnits.includes(rm.tpsUnit)) {
+        errors.push(`${dirName}: reportingMethodology.tpsUnit must be one of ${validUnits.join(', ')}`);
+      }
+      if (!validFinality.includes(rm.finalityModel)) {
+        errors.push(`${dirName}: reportingMethodology.finalityModel must be one of ${validFinality.join(', ')}`);
+      }
+      if (typeof rm.includesFailedTx !== 'boolean' || typeof rm.includesVoteTx !== 'boolean') {
+        errors.push(`${dirName}: reportingMethodology.includesFailedTx and includesVoteTx must be booleans`);
+      }
     }
     if (!raw.termsAcceptedVersion) {
       errors.push(`${dirName}: termsAcceptedVersion is required (confirming acceptance of /terms)`);

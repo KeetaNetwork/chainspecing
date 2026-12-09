@@ -401,7 +401,7 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
           />
         )}
 
-        {/* Methodology, Provenance & Archived Baseline */}
+        {/* Methodology, Provenance & Embeddable Badge */}
         <div className="grid-2">
           <div className="card">
             <div className="card-header">
@@ -411,17 +411,90 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
               </span>
             </div>
             <div className="card-body">
-              <p style={{ margin: '0 0 12px', color: 'var(--text-secondary)' }}>{manifest.methodologyNotes}</p>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'grid', gap: 6 }}>
-                <div>
-                  <strong>Consensus:</strong> {manifest.consensus}
-                </div>
-                {manifest.launchedAt && (
-                  <div>
-                    <strong>Launched:</strong> {manifest.launchedAt}
+              <p style={{ margin: '0 0 14px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                {manifest.reportingMethodology?.summary ?? manifest.methodologyNotes}
+              </p>
+
+              {manifest.reportingMethodology && (
+                <div className="method-list">
+                  <div className="method-row">
+                    <span className="method-key">TPS Unit</span>
+                    <span className="method-val mono">{manifest.reportingMethodology.tpsUnit}</span>
                   </div>
-                )}
-              </div>
+                  <div className="method-row">
+                    <span className="method-key">Failed Txns</span>
+                    <span className="method-val mono">
+                      {manifest.reportingMethodology.includesFailedTx ? 'Included' : 'Excluded'}
+                    </span>
+                  </div>
+                  <div className="method-row">
+                    <span className="method-key">Consensus / Vote Txns</span>
+                    <span className="method-val mono">
+                      {manifest.reportingMethodology.includesVoteTx ? 'Included' : 'Excluded'}
+                    </span>
+                  </div>
+                  <div className="method-row">
+                    <span className="method-key">Peak Window</span>
+                    <span className="method-val">
+                      {manifest.reportingMethodology.sustainedWindowLabel}
+                      {manifest.reportingMethodology.burstWindowLabel
+                        ? ` · Burst: ${manifest.reportingMethodology.burstWindowLabel}`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="method-row">
+                    <span className="method-key">Finality Model</span>
+                    <span className="method-val">
+                      <span className="mono" style={{ textTransform: 'capitalize' }}>
+                        {manifest.reportingMethodology.finalityModel.replace(/-/g, ' ')}
+                      </span>
+                      {' — '}
+                      {manifest.reportingMethodology.finalityDefinition}
+                    </span>
+                  </div>
+                  <div className="method-row">
+                    <span className="method-key">Data Source</span>
+                    <span className="method-val">{manifest.reportingMethodology.dataSource}</span>
+                  </div>
+                  <div className="method-row">
+                    <span className="method-key">Consensus</span>
+                    <span className="method-val">{manifest.consensus}</span>
+                  </div>
+                  {manifest.launchedAt && (
+                    <div className="method-row">
+                      <span className="method-key">Launched</span>
+                      <span className="method-val mono">{manifest.launchedAt}</span>
+                    </div>
+                  )}
+                  {(manifest.reportingMethodology.methodologyUrl || manifest.collectorRepoUrl) && (
+                    <div className="method-row">
+                      <span className="method-key">Reference</span>
+                      <span className="method-val">
+                        <a
+                          href={manifest.reportingMethodology.methodologyUrl ?? manifest.collectorRepoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          View Collector / Methodology ↗
+                        </a>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!manifest.reportingMethodology && (
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'grid', gap: 6 }}>
+                  <div>
+                    <strong>Consensus:</strong> {manifest.consensus}
+                  </div>
+                  {manifest.launchedAt && (
+                    <div>
+                      <strong>Launched:</strong> {manifest.launchedAt}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

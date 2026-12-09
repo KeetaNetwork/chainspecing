@@ -708,6 +708,41 @@ pre.code-block-attached {
   line-height: 1.75;
 }
 
+/* Structured methodology rows */
+.method-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-light);
+}
+
+.method-row {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-light);
+  font-size: 12.5px;
+  align-items: baseline;
+}
+
+.method-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.method-key {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.method-val {
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+
 /* Interactive chart tooltip */
 .chart-stage {
   position: relative;

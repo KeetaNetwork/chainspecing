@@ -124,6 +124,16 @@ export function ComparePage({ chains, onNavigate }: ComparePageProps) {
                   ))}
                 </tr>
                 <tr>
+                  <td>TPS Unit &amp; Methodology</td>
+                  {activeChains.map((c) => (
+                    <td key={c.manifest.slug} className="right mono" style={{ fontSize: 12 }}>
+                      {c.manifest.reportingMethodology
+                        ? `${c.manifest.reportingMethodology.tpsUnit} · failed:${c.manifest.reportingMethodology.includesFailedTx ? 'yes' : 'no'} · votes:${c.manifest.reportingMethodology.includesVoteTx ? 'yes' : 'no'}`
+                        : '—'}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
                   <td>Total Transactions</td>
                   {activeChains.map((c) => (
                     <td key={c.manifest.slug} className="right mono">

@@ -5,6 +5,21 @@ export type ChainCategory = 'L1' | 'L2' | 'Sidechain' | 'Appchain';
 export type ChainArchitecture = 'DAG' | 'Linear' | 'Sharded';
 export type IngestionMode = 'keeta-sdk-live' | 'pqc-push';
 export type ListingStatus = 'active' | 'under_review' | 'suspended' | 'removed';
+export type TpsUnit = 'transactions' | 'operations' | 'user-operations';
+export type FinalityModel = 'deterministic' | 'probabilistic' | 'optimistic-rollup' | 'zk-rollup';
+
+export interface ReportingMethodology {
+  summary: string;
+  tpsUnit: TpsUnit;
+  includesFailedTx: boolean;
+  includesVoteTx: boolean;
+  sustainedWindowLabel: string;
+  burstWindowLabel?: string;
+  finalityModel: FinalityModel;
+  finalityDefinition: string;
+  dataSource: string;
+  methodologyUrl?: string;
+}
 
 export interface PublisherKey {
   id: string;
@@ -47,6 +62,7 @@ export interface ChainManifest {
   logoUrl?: string;
   accentColor?: string;
   methodologyNotes: string;
+  reportingMethodology?: ReportingMethodology;
   historicalBaseline?: HistoricalBaseline;
   publisherKeys: PublisherKey[];
 }
