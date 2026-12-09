@@ -10,6 +10,8 @@ export interface ChartDataPoint {
   latencyMs?: number | null;
 }
 
+export type ScaleMode = 'auto' | 'linear' | 'log';
+
 interface TimeSeriesChartProps {
   title: string;
   unit: string;
@@ -17,23 +19,26 @@ interface TimeSeriesChartProps {
   points: ChartDataPoint[];
   color?: string;
   wide?: boolean;
+  scaleMode?: ScaleMode;
+  zoomDomain?: [number, number] | null;
+  onZoomDomain?: (domain: [number, number] | null) => void;
   formatValue?: (v: number) => string;
   hoveredTs: number | null;
   onHoverTs: (ts: number | null) => void;
   emptyHint?: string;
 }
 
-function formatAxisTime(ts: number, range: TimeSeriesChartProps['range']): string {
+function formatAxisTime(ts: number, range: TimeSeriesChartProps['range'], spanMs: number): string {
   const d = new Date(ts);
-  if (range === '1h' || range === '24h') {
+  if (spanMs <= 48 * 3_600_000 || range === '1h' || range === '24h') {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   }
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-function formatTooltipTime(ts: number, range: TimeSeriesChartProps['range']): string {
+function formatTooltipTime(ts: number, range: TimeSeriesChartProps['range'], spanMs: number): string {
   const d = new Date(ts);
-  if (range === '1h' || range === '24h') {
+  if (spanMs <= 48 * 3_600_000 || range === '1h' || range === '24h') {
     return d.toLocaleString([], {
       month: 'short',
       day: 'numeric',
@@ -119,6 +124,9 @@ export function TimeSeriesChart({
   points,
   color = '#ff886d',
   wide = false,
+  scaleMode = 'auto',
+  zoomDomain = null,
+  onZoomDomain,
   formatValue = formatTps,
   hoveredTs,
   onHoverTs,
@@ -126,6 +134,7 @@ export function TimeSeriesChart({
 }: TimeSeriesChartProps) {
   const gradId = useId().replace(/:/g, '');
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const [dragSelection, setDragSelection] = useState<{ startX: number; currentX: number } | null>(null);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth > 760 : true,
   );
@@ -148,33 +157,93 @@ export function TimeSeriesChart({
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
-  const sorted = useMemo(
+  const sortedAll = useMemo(
     () => [...points].sort((a, b) => a.ts - b.ts),
     [points],
   );
 
-  const { coords, maxVal, avgVal, minTs, maxTs, linePath, areaPath } = useMemo(() => {
-    if (sorted.length === 0) {
-      return { coords: [], maxVal: 1, avgVal: 0, minTs: 0, maxTs: 1, linePath: '', areaPath: '' };
+  // Filter visible points to the active zoom domain (synced across charts)
+  const visible = useMemo(() => {
+    if (!zoomDomain || sortedAll.length === 0) return sortedAll;
+    const [zStart, zEnd] = zoomDomain;
+    const sliced = sortedAll.filter((p) => p.ts >= zStart && p.ts <= zEnd);
+    return sliced.length >= 2 ? sliced : sortedAll;
+  }, [sortedAll, zoomDomain]);
+
+  const {
+    coords,
+    maxVal,
+    avgVal,
+    minTs,
+    maxTs,
+    linePath,
+    areaPath,
+    useLogScale,
+    logPivot,
+    mapY,
+    invY,
+  } = useMemo(() => {
+    if (visible.length === 0) {
+      return {
+        coords: [],
+        maxVal: 1,
+        avgVal: 0,
+        minTs: 0,
+        maxTs: 1,
+        linePath: '',
+        areaPath: '',
+        useLogScale: false,
+        logPivot: 1,
+        mapY: () => padTop + plotH,
+        invY: () => 0,
+      };
     }
 
-    const rawMax = Math.max(...sorted.map((p) => p.value), 0);
+    const vals = visible.map((p) => Math.max(0, p.value));
+    const sortedVals = [...vals].sort((a, b) => a - b);
+    const rawMax = sortedVals[sortedVals.length - 1];
+    const p50 = sortedVals[Math.floor(sortedVals.length * 0.5)] ?? 0;
+    const p95 = sortedVals[Math.floor(sortedVals.length * 0.95)] ?? rawMax;
+    const computedAvg = vals.reduce((acc, v) => acc + v, 0) / vals.length;
     const computedMax = rawMax > 0 ? rawMax * 1.12 : 1;
-    const computedAvg = sorted.reduce((acc, p) => acc + p.value, 0) / sorted.length;
 
-    const firstTs = sorted[0].ts;
-    const lastTs = sorted[sorted.length - 1].ts;
+    // Auto-switch to log1p scale when extreme spikes (>12x P95 and >10x avg) crush normal activity flat
+    const hasExtremeSpike =
+      rawMax > 0 &&
+      visible.length >= 8 &&
+      computedAvg > 0 &&
+      rawMax / Math.max(p95, computedAvg, 0.0001) >= 12 &&
+      rawMax / computedAvg >= 10;
+
+    const isLog = scaleMode === 'log' || (scaleMode === 'auto' && hasExtremeSpike);
+    const pivot = Math.max(p50, computedAvg * 0.35, computedMax / 250, 0.01);
+    const logDenom = Math.log10(1 + computedMax / pivot);
+
+    const toNorm = (v: number): number => {
+      if (computedMax <= 0) return 0;
+      if (!isLog) return Math.max(0, Math.min(1, v / computedMax));
+      return Math.max(0, Math.min(1, Math.log10(1 + Math.max(0, v) / pivot) / logDenom));
+    };
+
+    const yFn = (v: number) => padTop + plotH - toNorm(v) * plotH;
+    const invFn = (t: number) => {
+      if (!isLog) return computedMax * t;
+      return pivot * (Math.pow(1 + computedMax / pivot, t) - 1);
+    };
+
+    const firstTs = visible[0].ts;
+    const lastTs = visible[visible.length - 1].ts;
     const tsSpan = lastTs - firstTs;
 
-    const mapped = sorted.map((p, idx) => {
+    const mapped = visible.map((p, idx) => {
       const ratio =
         tsSpan > 0
           ? (p.ts - firstTs) / tsSpan
-          : sorted.length === 1
+          : visible.length === 1
             ? 0.5
-            : idx / (sorted.length - 1);
+            : idx / (visible.length - 1);
       const x = padLeft + ratio * plotW;
-      const y = padTop + plotH - (p.value / computedMax) * plotH;
+      const y = yFn(p.value);
       return { x, y, point: p };
     });
 
@@ -192,8 +261,12 @@ export function TimeSeriesChart({
       maxTs: lastTs,
       linePath: line,
       areaPath: area,
+      useLogScale: isLog,
+      logPivot: pivot,
+      mapY: yFn,
+      invY: invFn,
     };
-  }, [sorted, padLeft, padTop, plotW, plotH]);
+  }, [visible, scaleMode, padLeft, padTop, plotW, plotH]);
 
   // Resolve active hovered point (synced by nearest timestamp across charts)
   const activeCoord = useMemo(() => {
@@ -210,49 +283,108 @@ export function TimeSeriesChart({
     return best;
   }, [hoveredTs, coords]);
 
-  const displayPoint = activeCoord?.point ?? (sorted.length > 0 ? sorted[sorted.length - 1] : null);
-  const peakVal = sorted.length > 0 ? Math.max(...sorted.map((p) => p.value)) : 0;
+  const displayPoint = activeCoord?.point ?? (visible.length > 0 ? visible[visible.length - 1] : null);
+  const peakVal = visible.length > 0 ? Math.max(...visible.map((p) => p.value)) : 0;
+  const spanMs = Math.max(0, maxTs - minTs);
 
-  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!svgRef.current || coords.length === 0) return;
+  const clientXToSvgX = (clientX: number): number | null => {
+    if (!svgRef.current) return null;
     const rect = svgRef.current.getBoundingClientRect();
-    const relX = ((e.clientX - rect.left) / rect.width) * width;
-    const clampedX = Math.max(padLeft, Math.min(padLeft + plotW, relX));
+    const relX = ((clientX - rect.left) / rect.width) * width;
+    return Math.max(padLeft, Math.min(padLeft + plotW, relX));
+  };
 
+  const findNearestCoord = (svgX: number) => {
     let best = coords[0];
-    let bestDist = Math.abs(coords[0].x - clampedX);
+    let bestDist = Math.abs(coords[0].x - svgX);
     for (let i = 1; i < coords.length; i++) {
-      const dist = Math.abs(coords[i].x - clampedX);
+      const dist = Math.abs(coords[i].x - svgX);
       if (dist < bestDist) {
         best = coords[i];
         bestDist = dist;
       }
     }
+    return best;
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!onZoomDomain || coords.length < 4) return;
+    const svgX = clientXToSvgX(e.clientX);
+    if (svgX == null) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setDragSelection({ startX: svgX, currentX: svgX });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (coords.length === 0) return;
+    const svgX = clientXToSvgX(e.clientX);
+    if (svgX == null) return;
+
+    if (dragSelection) {
+      setDragSelection((prev) => (prev ? { ...prev, currentX: svgX } : null));
+    }
+
+    const best = findNearestCoord(svgX);
     onHoverTs(best.point.ts);
   };
 
-  const yTicks = [1, 0.667, 0.333, 0];
-  const xTickFractions = sorted.length >= 2 && maxTs > minTs ? (useWide ? [0, 0.2, 0.4, 0.6, 0.8, 1] : [0, 0.33, 0.66, 1]) : [];
-  const avgY = padTop + plotH - (avgVal / maxVal) * plotH;
+  const finishDrag = () => {
+    if (!dragSelection || !onZoomDomain) {
+      setDragSelection(null);
+      return;
+    }
+    const leftX = Math.min(dragSelection.startX, dragSelection.currentX);
+    const rightX = Math.max(dragSelection.startX, dragSelection.currentX);
+    setDragSelection(null);
 
-  // Tooltip horizontal anchor (% of container) — clamped cleanly for mobile screens
+    if (rightX - leftX < 10 || maxTs <= minTs) return;
+    const fracStart = (leftX - padLeft) / plotW;
+    const fracEnd = (rightX - padLeft) / plotW;
+    const nextStart = minTs + fracStart * (maxTs - minTs);
+    const nextEnd = minTs + fracEnd * (maxTs - minTs);
+
+    const matching = sortedAll.filter((p) => p.ts >= nextStart && p.ts <= nextEnd);
+    if (matching.length >= 2) {
+      onZoomDomain([matching[0].ts, matching[matching.length - 1].ts]);
+    }
+  };
+
+  const yTicks = [1, 0.667, 0.333, 0];
+  const xTickFractions =
+    visible.length >= 2 && maxTs > minTs ? (useWide ? [0, 0.2, 0.4, 0.6, 0.8, 1] : [0, 0.33, 0.66, 1]) : [];
+  const avgY = mapY(avgVal);
+
   const tooltipLeftPct = activeCoord ? Math.max(4, Math.min(96, (activeCoord.x / width) * 100)) : 0;
   const alignRight = tooltipLeftPct > 55;
+
+  const selLeft = dragSelection ? Math.min(dragSelection.startX, dragSelection.currentX) : 0;
+  const selWidth = dragSelection ? Math.abs(dragSelection.currentX - dragSelection.startX) : 0;
 
   return (
     <div className="card">
       <div className="card-header" style={{ padding: '13px 16px' }}>
         <div>
-          <h3 className="card-title">{title}</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+            <h3 className="card-title">{title}</h3>
+            {useLogScale && (
+              <span
+                className="badge"
+                style={{ fontSize: 10, padding: '1px 6px' }}
+                title={`Logarithmic Y-scale (pivot ${formatValue(logPivot)}) so baseline activity stays visible alongside spikes`}
+              >
+                LOG Y
+              </span>
+            )}
+          </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
             {activeCoord ? (
               <span className="mono" style={{ color: 'var(--text-primary)' }}>
-                {formatTooltipTime(activeCoord.point.ts, range)}
+                {formatTooltipTime(activeCoord.point.ts, range, spanMs)}
               </span>
             ) : (
               <>
                 Peak: <span className="mono">{formatValue(peakVal)} {unit}</span>
-                {sorted.length > 1 && (
+                {visible.length > 1 && (
                   <>
                     {' '}· Avg: <span className="mono">{formatValue(avgVal)} {unit}</span>
                   </>
@@ -278,7 +410,7 @@ export function TimeSeriesChart({
       </div>
 
       <div className="card-body" style={{ padding: '10px 14px 12px', position: 'relative' }}>
-        {sorted.length === 0 ? (
+        {visible.length === 0 ? (
           <div
             style={{
               height: 185,
@@ -296,9 +428,22 @@ export function TimeSeriesChart({
             <svg
               ref={svgRef}
               viewBox={`0 0 ${width} ${height}`}
-              style={{ width: '100%', height: 'auto', display: 'block', touchAction: 'none', cursor: 'crosshair' }}
+              style={{
+                width: '100%',
+                height: 'auto',
+                display: 'block',
+                touchAction: 'none',
+                cursor: dragSelection ? 'col-resize' : 'crosshair',
+                userSelect: 'none',
+              }}
+              onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
-              onPointerLeave={() => onHoverTs(null)}
+              onPointerUp={finishDrag}
+              onPointerCancel={() => setDragSelection(null)}
+              onPointerLeave={() => {
+                if (!dragSelection) onHoverTs(null);
+              }}
+              onDoubleClick={() => onZoomDomain?.(null)}
             >
               <defs>
                 <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -310,7 +455,7 @@ export function TimeSeriesChart({
               {/* Y-axis gridlines & labels */}
               {yTicks.map((t) => {
                 const y = padTop + plotH * (1 - t);
-                const val = maxVal * t;
+                const val = t === 0 ? 0 : invY(t);
                 return (
                   <g key={t}>
                     <line
@@ -329,7 +474,7 @@ export function TimeSeriesChart({
               })}
 
               {/* Window average reference line */}
-              {sorted.length > 1 && avgVal > 0 && (
+              {visible.length > 1 && avgVal > 0 && avgVal < maxVal && (
                 <line
                   x1={padLeft}
                   y1={avgY}
@@ -357,7 +502,7 @@ export function TimeSeriesChart({
                     fill="#969595"
                     fontFamily="var(--font-mono)"
                   >
-                    {formatAxisTime(ts, range)}
+                    {formatAxisTime(ts, range, spanMs)}
                   </text>
                 );
               })}
@@ -375,6 +520,21 @@ export function TimeSeriesChart({
                 />
               )}
 
+              {/* Drag-to-zoom selection brush */}
+              {dragSelection && selWidth > 2 && (
+                <rect
+                  x={selLeft}
+                  y={padTop}
+                  width={selWidth}
+                  height={plotH}
+                  fill={color}
+                  fillOpacity="0.16"
+                  stroke={color}
+                  strokeOpacity="0.65"
+                  strokeWidth="1"
+                />
+              )}
+
               {/* Latest dot when not hovering */}
               {!activeCoord && coords.length > 0 && (
                 <circle
@@ -388,7 +548,7 @@ export function TimeSeriesChart({
               )}
 
               {/* Interactive synchronized hover crosshair + highlighted point */}
-              {activeCoord && (
+              {activeCoord && !dragSelection && (
                 <g>
                   <line
                     x1={activeCoord.x}
@@ -424,7 +584,7 @@ export function TimeSeriesChart({
             </svg>
 
             {/* Floating point-in-time tooltip */}
-            {activeCoord && (
+            {activeCoord && !dragSelection && (
               <div
                 className="chart-tooltip"
                 style={{
@@ -432,7 +592,7 @@ export function TimeSeriesChart({
                   transform: alignRight ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)',
                 }}
               >
-                <div className="chart-tooltip-time">{formatTooltipTime(activeCoord.point.ts, range)}</div>
+                <div className="chart-tooltip-time">{formatTooltipTime(activeCoord.point.ts, range, spanMs)}</div>
                 <div className="chart-tooltip-val">
                   <span className="chart-tooltip-dot" style={{ background: color }} />
                   {formatValue(activeCoord.point.value)} {unit}

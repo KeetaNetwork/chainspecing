@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ChainProofRecord, ChainSummary, HistoryPoint } from '../../shared/types';
 import { DisclaimerBanner } from '../components/DisclaimerBanner';
-import { TimeSeriesChart } from '../components/TimeSeriesChart';
+import { TimeSeriesChart, type ScaleMode } from '../components/TimeSeriesChart';
 import { formatCount, formatMs, formatPct, formatTps, formatUsd } from '../lib/format';
 
 interface ChainDetailPageProps {
@@ -13,6 +13,8 @@ interface ChainDetailPageProps {
 export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPageProps) {
   const chain = chains.find((c) => c.manifest.slug === slug);
   const [range, setRange] = useState<'1h' | '24h' | '7d' | '30d'>('1h');
+  const [scaleMode, setScaleMode] = useState<ScaleMode>('auto');
+  const [zoomDomain, setZoomDomain] = useState<[number, number] | null>(null);
   const [hoveredTs, setHoveredTs] = useState<number | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [proof, setProof] = useState<ChainProofRecord | null>(null);
@@ -316,28 +318,53 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
           </div>
         )}
 
-        {/* Time-series charts (explorer.keeta.com /status style with synced hover crosshair) */}
+        {/* Time-series charts (synced hover crosshair + drag-to-zoom + Auto/Linear/Log Y-scale) */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h2 className="card-title" style={{ fontSize: 16 }}>Historical Throughput</h2>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-              Hover or drag across any chart to inspect exact point-in-time metrics (synced across charts).
+              Hover to inspect a point in time · Drag across any chart to zoom (double-click to reset).
             </div>
           </div>
-          <div className="pill-group">
-            {(['1h', '24h', '7d', '30d'] as const).map((r) => (
+          <div className="toolbar">
+            {zoomDomain && (
               <button
-                key={r}
                 type="button"
-                className={`pill-btn${range === r ? ' active' : ''}`}
-                onClick={() => {
-                  setHoveredTs(null);
-                  setRange(r);
-                }}
+                className="btn"
+                style={{ padding: '5px 10px', fontSize: 12 }}
+                onClick={() => setZoomDomain(null)}
               >
-                {r.toUpperCase()}
+                ↺ Reset Zoom
               </button>
-            ))}
+            )}
+            <div className="pill-group" role="tablist" aria-label="Y-axis scale">
+              {(['auto', 'linear', 'log'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`pill-btn${scaleMode === mode ? ' active' : ''}`}
+                  onClick={() => setScaleMode(mode)}
+                >
+                  {mode === 'auto' ? 'Auto' : mode === 'linear' ? 'Linear' : 'Log'}
+                </button>
+              ))}
+            </div>
+            <div className="pill-group" role="tablist" aria-label="Timeframe">
+              {(['1h', '24h', '7d', '30d'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`pill-btn${range === r ? ' active' : ''}`}
+                  onClick={() => {
+                    setHoveredTs(null);
+                    setZoomDomain(null);
+                    setRange(r);
+                  }}
+                >
+                  {r.toUpperCase()}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -347,6 +374,9 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
             unit="tx/s"
             range={range}
             color="#ff886d"
+            scaleMode={scaleMode}
+            zoomDomain={zoomDomain}
+            onZoomDomain={setZoomDomain}
             hoveredTs={hoveredTs}
             onHoverTs={setHoveredTs}
             points={history.map((p) => ({
@@ -363,6 +393,9 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
             unit={isDag ? 'blk/s' : 'ms'}
             range={range}
             color="#3465da"
+            scaleMode={scaleMode}
+            zoomDomain={zoomDomain}
+            onZoomDomain={setZoomDomain}
             hoveredTs={hoveredTs}
             onHoverTs={setHoveredTs}
             formatValue={isDag ? formatTps : (v) => `${Math.round(v)}`}
@@ -383,6 +416,9 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
             range={range}
             color="#2c2a2a"
             wide
+            scaleMode={scaleMode}
+            zoomDomain={zoomDomain}
+            onZoomDomain={setZoomDomain}
             hoveredTs={hoveredTs}
             onHoverTs={setHoveredTs}
             formatValue={(v) => `${Math.round(v)}`}
