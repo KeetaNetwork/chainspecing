@@ -386,6 +386,7 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
             unit="ms"
             range={range}
             color="#2c2a2a"
+            wide
             hoveredTs={hoveredTs}
             onHoverTs={setHoveredTs}
             formatValue={(v) => `${Math.round(v)}`}

@@ -16,6 +16,7 @@ interface TimeSeriesChartProps {
   range: '1h' | '24h' | '7d' | '30d';
   points: ChartDataPoint[];
   color?: string;
+  wide?: boolean;
   formatValue?: (v: number) => string;
   hoveredTs: number | null;
   onHoverTs: (ts: number | null) => void;
@@ -117,6 +118,7 @@ export function TimeSeriesChart({
   range,
   points,
   color = '#ff886d',
+  wide = false,
   formatValue = formatTps,
   hoveredTs,
   onHoverTs,
@@ -125,7 +127,7 @@ export function TimeSeriesChart({
   const gradId = useId().replace(/:/g, '');
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const width = 540;
+  const width = wide ? 1080 : 540;
   const height = 216;
   const padLeft = 10;
   const padRight = 60;
@@ -218,7 +220,7 @@ export function TimeSeriesChart({
   };
 
   const yTicks = [1, 0.667, 0.333, 0];
-  const xTickFractions = sorted.length >= 2 && maxTs > minTs ? [0, 0.33, 0.66, 1] : [];
+  const xTickFractions = sorted.length >= 2 && maxTs > minTs ? (wide ? [0, 0.2, 0.4, 0.6, 0.8, 1] : [0, 0.33, 0.66, 1]) : [];
   const avgY = padTop + plotH - (avgVal / maxVal) * plotH;
 
   // Tooltip horizontal anchor (% of container)
