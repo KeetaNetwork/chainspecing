@@ -39,7 +39,6 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
     0,
   );
   const combinedLiveTps = chains.reduce((acc, c) => acc + c.realtimeTps, 0);
-  const liveCount = chains.filter((c) => c.live).length;
 
   return (
     <>
@@ -60,7 +59,6 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
             <div className="hero-kpi">
               <div className="hero-kpi-label">Tracked Networks</div>
               <div className="hero-kpi-value">{chains.length}</div>
-              <div className="hero-kpi-sub">{liveCount} live · $0 listing fee</div>
             </div>
             <div className="hero-kpi">
               <div className="hero-kpi-label">Combined Live TPS</div>
