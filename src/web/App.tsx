@@ -1,0 +1,108 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import type { ChainSummary } from '../shared/types';
+import { Header } from './components/Header';
+import { ChainDetailPage } from './pages/ChainDetailPage';
+import { ComparePage } from './pages/ComparePage';
+import { LeaderboardPage } from './pages/LeaderboardPage';
+import { SubmitPage } from './pages/SubmitPage';
+import { TermsPage } from './pages/TermsPage';
+
+export function App() {
+  const [path, setPath] = useState<string>(() => window.location.pathname || '/');
+  const [chains, setChains] = useState<ChainSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const navigate = useCallback((nextPath: string) => {
+    if (nextPath !== window.location.pathname) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setPath(nextPath);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setPath(window.location.pathname || '/');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const fetchChains = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/chains');
+      if (res.ok) {
+        const data = (await res.json()) as { chains?: ChainSummary[] };
+        setChains(data.chains ?? []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const refreshLive = useCallback(async () => {
+    await fetch('/api/v1/refresh/keeta', { method: 'POST' });
+    await fetchChains();
+  }, [fetchChains]);
+
+  useEffect(() => {
+    fetchChains();
+    const timer = window.setInterval(fetchChains, 30_000);
+    return () => window.clearInterval(timer);
+  }, [fetchChains]);
+
+  const chainMatch = path.match(/^\/chain\/([a-z0-9-]+)$/);
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Header currentPath={path} onNavigate={navigate} />
+
+      <div style={{ flex: 1 }}>
+        {chainMatch ? (
+          <ChainDetailPage slug={chainMatch[1]} chains={chains} onNavigate={navigate} />
+        ) : path.startsWith('/compare') ? (
+          <ComparePage chains={chains} onNavigate={navigate} />
+        ) : path.startsWith('/submit') ? (
+          <SubmitPage onNavigate={navigate} />
+        ) : path.startsWith('/terms') ? (
+          <TermsPage />
+        ) : (
+          <LeaderboardPage chains={chains} loading={loading} onRefresh={refreshLive} onNavigate={navigate} />
+        )}
+      </div>
+
+      <footer className="site-footer">
+        <div className="container site-footer-inner">
+          <div>
+            <strong style={{ color: 'var(--text-primary)' }}>chainspecing.xyz</strong> · Free &amp; open-source blockchain
+            performance tracker. All stats are self-reported and not represented as accurate.
+          </div>
+          <div style={{ display: 'flex', gap: 16 }}>
+            <a
+              href="/submit"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/submit');
+              }}
+            >
+              Submit PR
+            </a>
+            <a
+              href="/terms"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/terms');
+              }}
+            >
+              Terms &amp; Disclaimer
+            </a>
+            <a href="/api/v1/chains" target="_blank" rel="noreferrer">
+              JSON API
+            </a>
+            <a href="https://github.com/KeetaNetwork/chianspecing" target="_blank" rel="noreferrer">
+              GitHub ↗
+            </a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

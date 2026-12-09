@@ -1,0 +1,276 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { CHAIN_MAP } from '../generated/registry';
+import { SELF_REPORTED_DISCLAIMER } from '../shared/disclaimer';
+import { verifySignedEnvelope } from '../shared/pqc';
+import type { SignedIngestEnvelope } from '../shared/types';
+import {
+  consumeNonce,
+  getChainHistory,
+  getChainProof,
+  getChainSummaries,
+  isChainBlocked,
+  pollAllKeetaNetworks,
+  recordSample,
+  validateIngestPayload,
+  type Env,
+} from './storage';
+
+export function createApiRouter() {
+  const app = new Hono<{ Bindings: Env }>();
+
+  app.use('/api/*', cors());
+
+  app.get('/api/v1/health', (c) =>
+    c.json({
+      ok: true,
+      service: 'chainspecing.xyz',
+      pqc: 'SLH-DSA-SHA2-128s / SLH-DSA-SHAKE-128s (NIST FIPS 205)',
+      timestamp: Date.now(),
+    }),
+  );
+
+  app.get('/api/v1/chains', async (c) => {
+    const chains = await getChainSummaries(c.env);
+    c.header('Cache-Control', 'public, max-age=10, s-maxage=15, stale-while-revalidate=45');
+    return c.json({
+      disclaimer: SELF_REPORTED_DISCLAIMER,
+      updatedAt: Date.now(),
+      count: chains.length,
+      chains,
+    });
+  });
+
+  app.get('/api/v1/chains/:slug', async (c) => {
+    const slug = c.req.param('slug');
+    const manifest = CHAIN_MAP[slug];
+    if (!manifest || (await isChainBlocked(c.env, manifest))) {
+      return c.json({ error: 'Network not found' }, 404);
+    }
+    const chains = await getChainSummaries(c.env);
+    const chain = chains.find((item) => item.manifest.slug === slug);
+    if (!chain) {
+      return c.json({ error: 'Network not found' }, 404);
+    }
+    c.header('Cache-Control', 'public, max-age=10, s-maxage=15');
+    return c.json({
+      disclaimer: SELF_REPORTED_DISCLAIMER,
+      chain,
+    });
+  });
+
+  app.get('/api/v1/chains/:slug/history', async (c) => {
+    const slug = c.req.param('slug');
+    const manifest = CHAIN_MAP[slug];
+    if (!manifest || (await isChainBlocked(c.env, manifest))) {
+      return c.json({ error: 'Network not found' }, 404);
+    }
+    const range = c.req.query('range') ?? '24h';
+    const points = await getChainHistory(c.env, slug, range);
+    c.header('Cache-Control', 'public, max-age=15, s-maxage=30');
+    return c.json({
+      disclaimer: SELF_REPORTED_DISCLAIMER,
+      slug,
+      range,
+      points,
+    });
+  });
+
+  app.get('/api/v1/chains/:slug/proof', async (c) => {
+    const slug = c.req.param('slug');
+    const manifest = CHAIN_MAP[slug];
+    if (!manifest || (await isChainBlocked(c.env, manifest))) {
+      return c.json({ error: 'Network not found' }, 404);
+    }
+    const proof = await getChainProof(c.env, slug);
+    return c.json({
+      disclaimer: SELF_REPORTED_DISCLAIMER,
+      slug,
+      ingestionMode: manifest.ingestionMode,
+      activeKeys: manifest.publisherKeys.filter((k) => k.status === 'active'),
+      latestProof: proof,
+    });
+  });
+
+  // Trigger a live Keeta SDK refresh (rate-protected / useful for dev & verification)
+  app.post('/api/v1/refresh/keeta', async (c) => {
+    await pollAllKeetaNetworks(c.env);
+    const chains = await getChainSummaries(c.env);
+    return c.json({
+      ok: true,
+      refreshedAt: Date.now(),
+      keetaChains: chains.filter((ch) => ch.manifest.ingestionMode === 'keeta-sdk-live'),
+    });
+  });
+
+  // Post-Quantum SLH-DSA-128s Authenticated Push Endpoint (Scoped strictly to :slug)
+  app.post('/api/v1/ingest/:slug', async (c) => {
+    const slug = c.req.param('slug');
+    const manifest = CHAIN_MAP[slug];
+    if (!manifest) {
+      return c.json({ error: `Unknown network "${slug}". Submit a PR to chains/${slug}/manifest.json first.` }, 404);
+    }
+    if (await isChainBlocked(c.env, manifest)) {
+      return c.json({ error: 'Listing is suspended or removed under chainspecing.xyz Terms.' }, 403);
+    }
+
+    let envelope: SignedIngestEnvelope;
+    try {
+      envelope = (await c.req.json()) as SignedIngestEnvelope;
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    const activeKey = manifest.publisherKeys.find(
+      (k) => k.id === envelope.keyId && k.status === 'active' && k.alg === envelope.alg,
+    );
+    if (!activeKey) {
+      return c.json(
+        {
+          error: `Key "${envelope.keyId}" with alg "${envelope.alg}" is not an active publisher key for "${slug}".`,
+        },
+        403,
+      );
+    }
+
+    const verification = await verifySignedEnvelope({
+      routeSlug: slug,
+      envelope,
+      publicKeyBase64Url: activeKey.publicKeyBase64Url,
+    });
+    if (!verification.ok) {
+      return c.json({ error: `SLH-DSA-128s verification failed: ${verification.reason}` }, 401);
+    }
+
+    const payloadError = validateIngestPayload(envelope.payload);
+    if (payloadError) {
+      return c.json({ error: payloadError }, 400);
+    }
+
+    const nonceAccepted = await consumeNonce(c.env, slug, envelope.nonce);
+    if (!nonceAccepted) {
+      return c.json({ error: 'Replay detected: nonce already used' }, 409);
+    }
+
+    const result = await recordSample({
+      env: c.env,
+      manifest,
+      ts: envelope.timestamp,
+      windowSeconds: envelope.payload.windowSeconds,
+      tps: envelope.payload.tps,
+      txCountWindow: envelope.payload.txCountWindow,
+      bps: envelope.payload.bps ?? null,
+      opsPerBlock: envelope.payload.opsPerBlock ?? null,
+      rawTotalTx: envelope.payload.totalTransactions ?? null,
+      rawBlockCount: envelope.payload.blockCount ?? null,
+      blockTimeMs: envelope.payload.blockTimeMs ?? null,
+      finalityMs: envelope.payload.finalityMs ?? null,
+      settlementP50Ms: envelope.payload.settlementP50Ms ?? null,
+      settlementP95Ms: envelope.payload.settlementP95Ms ?? null,
+      maxTpsSustained: envelope.payload.maxTpsSustained ?? null,
+      maxTpsBurst: envelope.payload.maxTpsBurst ?? null,
+      representativeCount: envelope.payload.representativeCount ?? null,
+      repsHealthy: envelope.payload.repsHealthy ?? null,
+      repsTotal: envelope.payload.repsTotal ?? null,
+      repTxSkew: envelope.payload.repTxSkew ?? null,
+      source: 'pqc-push',
+      proof: {
+        mode: 'pqc-signed',
+        alg: envelope.alg,
+        keyId: envelope.keyId,
+        timestamp: envelope.timestamp,
+        nonce: envelope.nonce,
+        payloadHash: verification.payloadHash,
+        signature: envelope.signature,
+        payload: envelope.payload,
+      },
+    });
+
+    if (result.rateLimited) {
+      return c.json({ error: 'Rate limit: wait at least 10 seconds between updates.' }, 429);
+    }
+
+    return c.json(
+      {
+        accepted: true,
+        slug,
+        alg: envelope.alg,
+        keyId: envelope.keyId,
+        payloadHash: verification.payloadHash,
+        disclaimer: SELF_REPORTED_DISCLAIMER,
+      },
+      202,
+    );
+  });
+
+  // Admin Kill-Switch (instant suspend/remove under /terms without waiting for a PR deploy)
+  app.post('/api/v1/admin/status/:slug', async (c) => {
+    const token = c.env.ADMIN_TOKEN;
+    const auth = c.req.header('Authorization');
+    if (!token || auth !== `Bearer ${token}`) {
+      return c.json({ error: 'Unauthorized' }, 401);
+    }
+    const slug = c.req.param('slug');
+    const body = (await c.req.json()) as { status?: 'active' | 'under_review' | 'suspended' | 'removed' };
+    if (!body.status || !['active', 'under_review', 'suspended', 'removed'].includes(body.status)) {
+      return c.json({ error: 'Invalid status' }, 400);
+    }
+    if (body.status === 'active') {
+      await c.env.KV.delete(`status:${slug}`);
+    } else {
+      await c.env.KV.put(`status:${slug}`, body.status);
+    }
+    return c.json({ ok: true, slug, status: body.status });
+  });
+
+  // Embeddable live SVG badge for READMEs & docs
+  app.get('/badge/:file', async (c) => {
+    const file = c.req.param('file') ?? '';
+    const slug = file.replace(/\.svg$/i, '');
+    const chains = await getChainSummaries(c.env);
+    const chain = chains.find((item) => item.manifest.slug === slug);
+    const label = chain ? chain.manifest.name : slug;
+    const value = chain ? `${formatCompactTps(chain.realtimeTps)} · peak ${formatCompactTps(chain.maxTpsSustained)}` : 'unlisted';
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="24" role="img" aria-label="${label}: ${value}">
+  <rect width="320" height="24" rx="6" fill="#2c2a2a"/>
+  <rect x="136" width="184" height="24" rx="6" fill="#ff886d"/>
+  <rect x="136" width="8" height="24" fill="#ff886d"/>
+  <g fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600">
+    <text x="10" y="16">${escapeXml(label)}</text>
+    <text x="146" y="16" fill="#2c2a2a">${escapeXml(value)}</text>
+  </g>
+</svg>`;
+
+    c.header('Content-Type', 'image/svg+xml');
+    c.header('Cache-Control', 'public, max-age=30, s-maxage=30');
+    return c.body(svg);
+  });
+
+  return app;
+}
+
+function formatCompactTps(v: number): string {
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M TPS`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K TPS`;
+  return `${v.toFixed(v < 10 ? 2 : 1)} TPS`;
+}
+
+function escapeXml(str: string): string {
+  return str.replace(/[<>&'"]/g, (ch) => {
+    switch (ch) {
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '&':
+        return '&amp;';
+      case "'":
+        return '&apos;';
+      case '"':
+        return '&quot;';
+      default:
+        return ch;
+    }
+  });
+}

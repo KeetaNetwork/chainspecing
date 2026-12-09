@@ -1,0 +1,349 @@
+import React, { useEffect, useState } from 'react';
+import type { ChainProofRecord, ChainSummary, HistoryPoint } from '../../shared/types';
+import { DisclaimerBanner } from '../components/DisclaimerBanner';
+import { TimeSeriesChart } from '../components/TimeSeriesChart';
+import { formatAgo, formatCount, formatMs, formatTps } from '../lib/format';
+
+interface ChainDetailPageProps {
+  slug: string;
+  chains: ChainSummary[];
+  onNavigate: (path: string) => void;
+}
+
+export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPageProps) {
+  const chain = chains.find((c) => c.manifest.slug === slug);
+  const [range, setRange] = useState<'1h' | '24h' | '7d' | '30d'>('1h');
+  const [history, setHistory] = useState<HistoryPoint[]>([]);
+  const [proof, setProof] = useState<ChainProofRecord | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/v1/chains/${encodeURIComponent(slug)}/history?range=${range}`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ points?: HistoryPoint[] }>) : Promise.resolve({ points: [] })))
+      .then((d) => {
+        if (active) setHistory(d.points ?? []);
+      })
+      .catch(() => {});
+
+    fetch(`/api/v1/chains/${encodeURIComponent(slug)}/proof`)
+      .then((r) =>
+        r.ok ? (r.json() as Promise<{ latestProof?: ChainProofRecord | null }>) : Promise.resolve({ latestProof: null }),
+      )
+      .then((d) => {
+        if (active) setProof(d.latestProof ?? null);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [slug, range]);
+
+  if (!chain) {
+    return (
+      <div className="container" style={{ padding: '48px 20px' }}>
+        <div className="card card-body">
+          <h2 className="card-title">Network not found</h2>
+          <p style={{ color: 'var(--text-muted)' }}>No active listing for <code>{slug}</code>.</p>
+          <a
+            href="/"
+            className="btn"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/');
+            }}
+          >
+            ← Back to Leaderboard
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const { manifest } = chain;
+  const isDag = manifest.architecture === 'DAG';
+  const badgeMarkdown = `![${manifest.name} TPS](https://chainspecing.xyz/badge/${manifest.slug}.svg)`;
+
+  return (
+    <>
+      <section className="hero-band">
+        <div className="container">
+          <div style={{ marginBottom: 14 }}>
+            <a
+              href="/"
+              style={{ color: 'var(--text-on-dark-muted)', fontSize: 13 }}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/');
+              }}
+            >
+              ← All Networks
+            </a>
+          </div>
+
+          <div className="hero-top">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <span
+                className="chain-avatar"
+                style={{ width: 42, height: 42, fontSize: 16, background: manifest.accentColor ?? '#ff886d' }}
+              >
+                {manifest.symbol.slice(0, 2)}
+              </span>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <h1 className="hero-title">{manifest.name}</h1>
+                  <span className="badge badge-dag">{manifest.architecture}</span>
+                  <span className={`badge ${chain.live ? 'badge-live' : 'badge-stale'}`}>
+                    <span className="dot" />
+                    {chain.live ? 'Live' : 'Stale'} · {formatAgo(chain.lastUpdated)}
+                  </span>
+                </div>
+                <p className="hero-subtitle">{manifest.description}</p>
+              </div>
+            </div>
+
+            <div className="toolbar">
+              <a
+                href={manifest.explorerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn"
+                style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', borderColor: '#484646' }}
+              >
+                Explorer ↗
+              </a>
+              <a
+                href={manifest.websiteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn"
+                style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', borderColor: '#484646' }}
+              >
+                Website ↗
+              </a>
+            </div>
+          </div>
+
+          <div className="hero-kpis">
+            <div className="hero-kpi">
+              <div className="hero-kpi-label">Real-Time TPS</div>
+              <div className="hero-kpi-value">{formatTps(chain.realtimeTps)} tx/s</div>
+              <div className="hero-kpi-sub">1H avg: {formatTps(chain.realtimeTps1h)} tx/s</div>
+            </div>
+            <div className="hero-kpi">
+              <div className="hero-kpi-label">Max Recorded TPS</div>
+              <div className="hero-kpi-value" style={{ color: 'var(--accent-coral)' }}>
+                {formatTps(chain.maxTpsSustained)} tx/s
+              </div>
+              <div className="hero-kpi-sub">Burst (1-blk): {formatTps(chain.maxTpsBurst)} tx/s</div>
+            </div>
+            <div className="hero-kpi">
+              <div className="hero-kpi-label">Total Transactions</div>
+              <div className="hero-kpi-value">{formatCount(chain.totalTransactions)}</div>
+              <div className="hero-kpi-sub">
+                {chain.totalBlocks != null ? `${formatCount(chain.totalBlocks)} blocks` : 'cumulative ledger'}
+              </div>
+            </div>
+            <div className="hero-kpi">
+              <div className="hero-kpi-label">Finality / Settlement</div>
+              <div className="hero-kpi-value">{manifest.finalityLabel}</div>
+              <div className="hero-kpi-sub">
+                P50 {formatMs(chain.settlementP50Ms)} · P95 {formatMs(chain.settlementP95Ms)}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main className="container main-overlap" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* DAG Parallel Execution Monitoring Card */}
+        {isDag && (
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h2 className="card-title">DAG Parallel Execution &amp; Quorum Monitor</h2>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  Accounts finalize blocks in parallel with multiple operations packed per block—monitored across representatives.
+                </div>
+              </div>
+              <span className="badge badge-dag">Parallel Account DAG</span>
+            </div>
+            <div className="card-body">
+              <div className="grid-3">
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">Parallel Ops / Block</div>
+                  <div className="dag-metric-val">
+                    {chain.opsPerBlock != null ? `${chain.opsPerBlock.toFixed(1)} ops` : '—'}
+                  </div>
+                  <div className="dag-metric-note">Transactions batched per account block</div>
+                </div>
+
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">Parallel Blocks / Sec (BPS)</div>
+                  <div className="dag-metric-val">{chain.bps != null ? `${formatTps(chain.bps)} blk/s` : '—'}</div>
+                  <div className="dag-metric-note">Concurrent account blocks finalized/sec</div>
+                </div>
+
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">Representative Quorum</div>
+                  <div className="dag-metric-val">
+                    {chain.repsHealthy != null && chain.repsTotal != null
+                      ? `${chain.repsHealthy}/${chain.repsTotal} healthy`
+                      : '—'}
+                  </div>
+                  <div className="dag-metric-note">
+                    {chain.representativeCount != null
+                      ? `${chain.representativeCount} total network reps · ${formatMs(chain.repLatencyMs)} poll`
+                      : 'Multi-rep live poll'}
+                  </div>
+                </div>
+
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">DAG Rep Sync Skew</div>
+                  <div className="dag-metric-val">
+                    {chain.repTxSkew != null ? `${chain.repTxSkew.toLocaleString()} tx` : '—'}
+                  </div>
+                  <div className="dag-metric-note">Max tx-count delta across queried reps</div>
+                </div>
+
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">Settlement Latency (P50 / P95)</div>
+                  <div className="dag-metric-val">
+                    {formatMs(chain.settlementP50Ms)} / {formatMs(chain.settlementP95Ms)}
+                  </div>
+                  <div className="dag-metric-note">Live histogram mean: {formatMs(chain.blockTimeMs)}</div>
+                </div>
+
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">Theoretical Capacity</div>
+                  <div className="dag-metric-val">{formatTps(manifest.theoreticalTps)} tx/s</div>
+                  <div className="dag-metric-note">
+                    Peak reached {((chain.maxTpsSustained / manifest.theoreticalTps) * 100).toFixed(2)}% of design cap
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Time-series charts (explorer.keeta.com /status style) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <h2 className="card-title" style={{ fontSize: 16 }}>Historical Throughput</h2>
+          <div className="pill-group">
+            {(['1h', '24h', '7d', '30d'] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={`pill-btn${range === r ? ' active' : ''}`}
+                onClick={() => setRange(r)}
+              >
+                {r.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid-2">
+          <TimeSeriesChart
+            title="Transactions / sec (TPS)"
+            unit="tx/s"
+            color="#ff886d"
+            points={history.map((p) => ({ ts: p.ts, value: p.tps }))}
+          />
+          <TimeSeriesChart
+            title={isDag ? 'Parallel Blocks / sec (BPS)' : 'Block Time (ms)'}
+            unit={isDag ? 'blk/s' : 'ms'}
+            color="#3465da"
+            points={history.map((p) => ({
+              ts: p.ts,
+              value: isDag ? (p.bps ?? 0) : (p.blockTimeMs ?? 0),
+            }))}
+          />
+        </div>
+
+        {/* Methodology, Provenance & Archived Baseline */}
+        <div className="grid-2">
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">Methodology &amp; Data Provenance</h3>
+              <span className="badge badge-pqc">
+                {manifest.ingestionMode === 'keeta-sdk-live' ? 'Keeta SDK Live' : 'SLH-DSA-128s Signed'}
+              </span>
+            </div>
+            <div className="card-body">
+              <p style={{ margin: '0 0 12px', color: 'var(--text-secondary)' }}>{manifest.methodologyNotes}</p>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'grid', gap: 6 }}>
+                <div>
+                  <strong>Consensus:</strong> {manifest.consensus}
+                </div>
+                {manifest.launchedAt && (
+                  <div>
+                    <strong>Launched:</strong> {manifest.launchedAt}
+                  </div>
+                )}
+                {manifest.historicalBaseline && (
+                  <div>
+                    <strong>Archived Baseline:</strong> Peak {formatTps(manifest.historicalBaseline.maxTpsSustained)} tx/s
+                    preserved from{' '}
+                    <a href={manifest.historicalBaseline.sourceUrl} target="_blank" rel="noreferrer">
+                      {manifest.historicalBaseline.source}
+                    </a>{' '}
+                    ({manifest.historicalBaseline.capturedAt.slice(0, 10)}) so resets never erase historical records.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">Latest Proof &amp; Embeddable Badge</h3>
+              <a
+                href={`/api/v1/chains/${manifest.slug}/proof`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ fontSize: 12 }}
+              >
+                Raw JSON ↗
+              </a>
+            </div>
+            <div className="card-body">
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'grid', gap: 6 }}>
+                <div>
+                  <strong>Mode:</strong> <span className="mono">{proof?.mode ?? manifest.ingestionMode}</span>
+                </div>
+                {proof?.alg && (
+                  <div>
+                    <strong>PQC Algorithm:</strong> <span className="mono">{proof.alg}</span> (key{' '}
+                    <span className="mono">{proof.keyId}</span>)
+                  </div>
+                )}
+                {proof?.repEndpoints && (
+                  <div>
+                    <strong>Queried Representatives:</strong>{' '}
+                    <span className="mono">{proof.repEndpoints.length} endpoints</span>
+                  </div>
+                )}
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 6 }}>
+                    Embed live SVG badge in your README:
+                  </div>
+                  <img
+                    src={`/badge/${manifest.slug}.svg`}
+                    alt={`${manifest.name} live TPS badge`}
+                    style={{ display: 'block', marginBottom: 6 }}
+                  />
+                  <pre className="code-block" style={{ marginTop: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+                    {badgeMarkdown}
+                  </pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <DisclaimerBanner onNavigate={onNavigate} />
+      </main>
+    </>
+  );
+}

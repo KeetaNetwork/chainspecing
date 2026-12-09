@@ -1,0 +1,31 @@
+{
+  "slug": "your-chain-slug",
+  "name": "Your Chain Name",
+  "symbol": "TOKEN",
+  "network": "mainnet",
+  "category": "L1",
+  "architecture": "Linear",
+  "ingestionMode": "pqc-push",
+  "listingStatus": "active",
+  "termsAcceptedVersion": "2026-12-09",
+  "launchedAt": "2025-01-01",
+  "consensus": "Proof of Stake",
+  "theoreticalTps": 10000,
+  "finalityLabel": "2s",
+  "description": "Short 1-2 sentence description of your network.",
+  "explorerUrl": "https://explorer.example.com",
+  "websiteUrl": "https://example.com",
+  "docsUrl": "https://docs.example.com",
+  "collectorRepoUrl": "https://github.com/your-org/your-chainspecing-publisher",
+  "accentColor": "#3465da",
+  "methodologyNotes": "Explain how your publisher counts valid transactions, blocks, and finality.",
+  "publisherKeys": [
+    {
+      "id": "your-chain-2026-01",
+      "alg": "SLH-DSA-SHA2-128s",
+      "publicKeyBase64Url": "REPLACE_WITH_OUTPUT_OF_PNPM_CLI_KEYGEN",
+      "status": "active",
+      "addedAt": "2026-12-09"
+    }
+  ]
+}

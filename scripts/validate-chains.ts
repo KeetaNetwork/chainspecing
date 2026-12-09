@@ -1,0 +1,94 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ChainManifest } from '../src/shared/types';
+import { isSupportedPqcAlg, validateSlhDsaPublicKey } from '../src/shared/pqc';
+
+const CHAINS_DIR = path.resolve(process.cwd(), 'chains');
+
+export function loadAndValidateManifests(): { manifests: ChainManifest[]; errors: string[] } {
+  const manifests: ChainManifest[] = [];
+  const errors: string[] = [];
+  const seenSlugs = new Set<string>();
+
+  if (!fs.existsSync(CHAINS_DIR)) {
+    return { manifests, errors: [`Missing chains directory at ${CHAINS_DIR}`] };
+  }
+
+  const dirs = fs
+    .readdirSync(CHAINS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith('_'))
+    .map((d) => d.name)
+    .sort();
+
+  for (const dirName of dirs) {
+    const manifestPath = path.join(CHAINS_DIR, dirName, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) {
+      errors.push(`${dirName}: missing manifest.json`);
+      continue;
+    }
+
+    let raw: ChainManifest;
+    try {
+      raw = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as ChainManifest;
+    } catch (err) {
+      errors.push(`${dirName}: invalid JSON (${(err as Error).message})`);
+      continue;
+    }
+
+    if (!raw.slug || raw.slug !== dirName) {
+      errors.push(`${dirName}: manifest.slug ("${raw.slug}") must match folder name "${dirName}"`);
+    }
+    if (!/^[a-z0-9][a-z0-9-]{1,48}$/.test(raw.slug ?? '')) {
+      errors.push(`${dirName}: slug must be lowercase alphanumeric + hyphens`);
+    }
+    if (seenSlugs.has(raw.slug)) {
+      errors.push(`${dirName}: duplicate slug "${raw.slug}"`);
+    }
+    seenSlugs.add(raw.slug);
+
+    if (!raw.name || !raw.symbol || !raw.description || !raw.consensus || !raw.methodologyNotes) {
+      errors.push(`${dirName}: missing required metadata fields (name, symbol, description, consensus, methodologyNotes)`);
+    }
+    if (!raw.termsAcceptedVersion) {
+      errors.push(`${dirName}: termsAcceptedVersion is required (confirming acceptance of /terms)`);
+    }
+    if (typeof raw.theoreticalTps !== 'number' || raw.theoreticalTps <= 0) {
+      errors.push(`${dirName}: theoreticalTps must be a positive number`);
+    }
+    if (!Array.isArray(raw.publisherKeys)) {
+      errors.push(`${dirName}: publisherKeys must be an array`);
+      continue;
+    }
+
+    if (raw.ingestionMode === 'pqc-push' && raw.publisherKeys.filter((k) => k.status === 'active').length === 0) {
+      errors.push(`${dirName}: pqc-push networks must declare at least one active SLH-DSA-128s publisher key`);
+    }
+
+    const seenKeyIds = new Set<string>();
+    for (const key of raw.publisherKeys) {
+      if (!key.id || seenKeyIds.has(key.id)) {
+        errors.push(`${dirName}: duplicate or missing publisher key id "${key.id}"`);
+      }
+      seenKeyIds.add(key.id);
+      if (!isSupportedPqcAlg(key.alg)) {
+        errors.push(`${dirName}: key "${key.id}" must use SLH-DSA-SHA2-128s or SLH-DSA-SHAKE-128s`);
+      }
+      if (!validateSlhDsaPublicKey(key.publicKeyBase64Url)) {
+        errors.push(`${dirName}: key "${key.id}" is not a valid 32-byte base64url SLH-DSA-128s public key`);
+      }
+    }
+
+    manifests.push(raw);
+  }
+
+  return { manifests, errors };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { manifests, errors } = loadAndValidateManifests();
+  if (errors.length > 0) {
+    console.error('Chain manifest validation failed:\n' + errors.map((e) => `  - ${e}`).join('\n'));
+    process.exit(1);
+  }
+  console.log(`Validated ${manifests.length} chain manifest(s): ${manifests.map((m) => m.slug).join(', ')}`);
+}

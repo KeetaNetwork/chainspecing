@@ -1,0 +1,33 @@
+{
+  "slug": "keeta-mainnet",
+  "name": "Keeta Mainnet",
+  "symbol": "KTA",
+  "network": "mainnet",
+  "category": "L1",
+  "architecture": "DAG",
+  "ingestionMode": "keeta-sdk-live",
+  "keetaNetwork": "main",
+  "listingStatus": "active",
+  "termsAcceptedVersion": "2026-12-09",
+  "launchedAt": "2025-09-22",
+  "consensus": "dPoS / Parallel Representative Voting (DAG)",
+  "theoreticalTps": 10000000,
+  "finalityLabel": "Instant",
+  "description": "High-performance DAG Layer 1 built for global payments and asset transfers with parallel per-account block chains and multi-operation blocks.",
+  "explorerUrl": "https://explorer.keeta.com",
+  "websiteUrl": "https://keeta.com",
+  "docsUrl": "https://docs.keeta.com",
+  "collectorRepoUrl": "https://github.com/KeetaNetwork/chianspecing",
+  "accentColor": "#ff886d",
+  "methodologyNotes": "Polled live via @keetanetwork/keetanet-client across all mainnet representatives (GET /node/stats). Tracks parallel operations/sec (TPS), parallel account blocks/sec (BPS), ops/block density, settlement latency histogram (P50/P95/mean), and multi-representative DAG skew.",
+  "historicalBaseline": {
+    "capturedAt": "2026-12-09T00:49:46Z",
+    "source": "chainspect.app",
+    "sourceUrl": "https://chainspect.app/chain/keeta-mainnet",
+    "maxTpsSustained": 823.9,
+    "maxTpsBurst": 823.9,
+    "totalTransactionsAtCapture": 83308560,
+    "blockTimeMsAtCapture": 1320
+  },
+  "publisherKeys": []
+}

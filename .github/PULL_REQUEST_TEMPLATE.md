@@ -1,0 +1,17 @@
+## List / Update Network on `chainspecing.xyz`
+
+**Network Slug:** `chains/<your-slug>/manifest.json`
+**Network Name:** 
+**Category:** `L1` / `L2` / `Sidechain` / `DAG`
+**Architecture:** `Linear` / `DAG` / `Sharded`
+**Collector / Methodology Repo URL (optional but recommended):** 
+
+### PQC Key Checklist (`SLH-DSA-SHA2-128s`, NIST FIPS 205)
+- [ ] Generated keypair locally with `pnpm cli keygen` (private key NEVER committed).
+- [ ] Added 32-byte `SLH-DSA-SHA2-128s` `publicKeyBase64Url` under `publisherKeys` in `chains/<slug>/manifest.json`.
+- [ ] Verified locally with `pnpm validate:chains`.
+- [ ] Did not modify any other network's manifest or keys.
+
+### Self-Reported Stats & Terms Acceptance (Required)
+- [ ] I understand that all published statistics on `chainspecing.xyz` are **self-reported** and labeled as such, and that `chainspecing.xyz` makes no representation that any published stats are accurate.
+- [ ] I agree to the `chainspecing.xyz` [Terms & Listing Policy](https://chainspecing.xyz/terms), including that `chainspecing.xyz` reserves the right to request verifiable proof of any published stats and reserves the right to suspend, revoke publisher keys, or remove any network at any time for any reason without prior notice.

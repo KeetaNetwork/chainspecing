@@ -1,0 +1,40 @@
+{
+  "name": "chainspecing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Free, open-source blockchain performance tracker with SLH-DSA-128s PQC signed team submissions and live Keeta DAG monitoring.",
+  "scripts": {
+    "build:registry": "tsx scripts/build-registry.ts",
+    "validate:chains": "tsx scripts/validate-chains.ts",
+    "cli": "tsx scripts/cli.ts",
+    "dev:web": "vite",
+    "dev:worker": "pnpm build:registry && wrangler dev --local",
+    "dev": "pnpm build:registry && vite build && wrangler dev --local",
+    "build": "pnpm build:registry && vite build",
+    "typecheck": "pnpm build:registry && tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 execute chainspecing-db --local --file=db/schema.sql",
+    "db:migrate:remote": "wrangler d1 execute chainspecing-db --remote --file=db/schema.sql",
+    "deploy": "pnpm validate:chains && pnpm build && wrangler deploy"
+  },
+  "dependencies": {
+    "@keetanetwork/keetanet-client": "^0.19.3",
+    "@noble/post-quantum": "^0.4.1",
+    "hono": "^4.7.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250310.0",
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8",
+    "wrangler": "^4.17.0"
+  }
+}
