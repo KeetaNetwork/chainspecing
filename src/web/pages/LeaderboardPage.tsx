@@ -48,10 +48,6 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
             <div>
               <p className="hero-eyebrow">OPEN BLOCKCHAIN PERFORMANCE</p>
               <h1 className="hero-title">Live Network Throughput &amp; Finality</h1>
-              <p className="hero-subtitle">
-                Community-submitted performance stats. Teams register via GitHub PR with a post-quantum{' '}
-                <span className="mono" style={{ color: '#fff' }}>SLH-DSA-128s</span> key and publish their own data.
-              </p>
             </div>
           </div>
 
