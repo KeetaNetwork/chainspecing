@@ -414,16 +414,6 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
                     <strong>Launched:</strong> {manifest.launchedAt}
                   </div>
                 )}
-                {manifest.historicalBaseline && (
-                  <div>
-                    <strong>Archived Baseline:</strong> Peak {formatTps(manifest.historicalBaseline.maxTpsSustained)} tx/s
-                    preserved from{' '}
-                    <a href={manifest.historicalBaseline.sourceUrl} target="_blank" rel="noreferrer">
-                      {manifest.historicalBaseline.source}
-                    </a>{' '}
-                    ({manifest.historicalBaseline.capturedAt.slice(0, 10)}) so resets never erase historical records.
-                  </div>
-                )}
               </div>
             </div>
           </div>

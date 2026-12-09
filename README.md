@@ -3,7 +3,7 @@
 Free, open-source blockchain performance tracker running on a cheap Cloudflare stack (**Workers + D1 + KV + Assets**).
 
 - **$0 to list, forever:** Teams open a public GitHub PR registering their network manifest and a **Post-Quantum `SLH-DSA-128s` (NIST FIPS 205)** public key. Once approved and merged, their key is authorized to publish stats **exclusively** for their network (`POST /api/v1/ingest/:slug`).
-- **Keeta Live DAG Monitoring:** Keeta Mainnet and Keeta Testnet are polled live directly inside the Cloudflare Worker Cron Trigger via `@keetanetwork/keetanet-client` across representatives—tracking parallel operations/sec (TPS), parallel blocks/sec (BPS), ops/block density, settlement P50/P95 latency histograms, and multi-representative DAG skew, with archived Chainspect high-water marks preserved against resets.
+- **Keeta Live DAG Monitoring:** Keeta Mainnet and Keeta Testnet are polled live directly inside the Cloudflare Worker Cron Trigger via `@keetanetwork/keetanet-client` across representatives—tracking parallel operations/sec (TPS), parallel blocks/sec (BPS), ops/block density, settlement P50/P95 latency histograms, and multi-representative DAG skew, with historical high-water marks preserved against resets.
 - **Self-Reported Disclaimer & Moderation:** All published metrics are explicitly labeled as self-reported and not represented as accurate. Under `/terms`, `chainspecing.xyz` reserves the right to request verifiable proof of any stats and to suspend, revoke keys, or remove any listing at any time for any reason.
 
 ## Quick Start (Local)

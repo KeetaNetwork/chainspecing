@@ -257,9 +257,7 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                           <div className="cell-primary" style={{ color: 'var(--text-primary)' }}>
                             {formatTps(maxTps)} tx/s
                           </div>
-                          <div className="cell-sub" title={manifest.historicalBaseline ? `Preserved from ${manifest.historicalBaseline.source}` : undefined}>
-                            {manifest.historicalBaseline ? 'archived peak' : 'live peak'}
-                          </div>
+                          <div className="cell-sub">all-time peak</div>
                         </td>
                         <td className="right">
                           <div className="cell-primary">{formatTps(manifest.theoreticalTps)} tx/s</div>

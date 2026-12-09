@@ -22,8 +22,6 @@
   "methodologyNotes": "Polled live via @keetanetwork/keetanet-client across testnet representatives (GET /node/stats). Historical 11.12M (100-block) and 11.21M (1-block) stress-test peaks are archived and reset-protected.",
   "historicalBaseline": {
     "capturedAt": "2026-12-09T00:49:46Z",
-    "source": "chainspect.app",
-    "sourceUrl": "https://chainspect.app/chain/keeta-testnet",
     "maxTpsSustained": 11122116,
     "maxTpsBurst": 11212454,
     "totalTransactionsAtCapture": 968895,

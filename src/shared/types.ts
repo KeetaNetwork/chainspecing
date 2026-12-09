@@ -16,8 +16,6 @@ export interface PublisherKey {
 
 export interface HistoricalBaseline {
   capturedAt: string;
-  source: string;
-  sourceUrl?: string;
   maxTpsSustained: number;
   maxTpsBurst: number;
   totalTransactionsAtCapture: number;
