@@ -7,6 +7,7 @@ import type {
   SettlementHistogram,
 } from '../shared/types';
 import { CHAIN_MANIFESTS } from '../generated/registry';
+import { getCoinGeckoMarkets } from './coingecko';
 import { computeSettlementMetrics, pollKeetaNetworkLive } from './keeta-poller';
 
 export interface Env {
@@ -16,6 +17,8 @@ export interface Env {
   SITE_DOMAIN?: string;
   TERMS_VERSION?: string;
   ADMIN_TOKEN?: string;
+  COINGECKO_API_KEY?: string;
+  COINGECKO_API_TIER?: string;
 }
 
 interface ChainStateRow {
@@ -424,6 +427,11 @@ export async function getChainSummaries(env: Env): Promise<ChainSummary[]> {
   const oneHourAgo = now - 3_600_000;
   const oneDayAgo = now - 86_400_000;
 
+  const coingeckoIds = visibleManifests
+    .map((m) => m.coingeckoId)
+    .filter((id): id is string => Boolean(id));
+  const marketMap = await getCoinGeckoMarkets(env, coingeckoIds);
+
   const summaries: ChainSummary[] = [];
   for (const manifest of visibleManifests) {
     const st = stateMap.get(manifest.slug);
@@ -453,6 +461,7 @@ export async function getChainSummaries(env: Env): Promise<ChainSummary[]> {
 
     summaries.push({
       manifest,
+      market: manifest.coingeckoId ? (marketMap[manifest.coingeckoId] ?? null) : null,
       live: Boolean(st) && !stale,
       stale,
       lastUpdated: lastTs,

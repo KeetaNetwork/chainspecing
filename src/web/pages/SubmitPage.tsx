@@ -21,6 +21,7 @@ const STEP2_MANIFEST = `{
   "termsAcceptedVersion": "2026-12-09",
   "theoreticalTps": 10000,
   "finalityLabel": "2s",
+  "coingeckoId": "optional-coingecko-id",
   "publisherKeys": [
     {
       "id": "mychain-2026-01",

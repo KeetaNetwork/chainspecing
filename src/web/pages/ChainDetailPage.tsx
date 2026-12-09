@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { ChainProofRecord, ChainSummary, HistoryPoint } from '../../shared/types';
 import { DisclaimerBanner } from '../components/DisclaimerBanner';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
-import { formatAgo, formatCount, formatMs, formatTps } from '../lib/format';
+import { formatAgo, formatCount, formatMs, formatPct, formatTps, formatUsd } from '../lib/format';
 
 interface ChainDetailPageProps {
   slug: string;
@@ -103,6 +103,17 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
             </div>
 
             <div className="toolbar">
+              {chain.market && (
+                <a
+                  href={chain.market.coingeckoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn"
+                  style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', borderColor: '#484646' }}
+                >
+                  {manifest.symbol} {chain.market.priceUsd != null ? formatUsd(chain.market.priceUsd) : 'CoinGecko'} ↗
+                </a>
+              )}
               <a
                 href={manifest.explorerUrl}
                 target="_blank"
@@ -156,6 +167,72 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
       </section>
 
       <main className="container main-overlap" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* Token & Market Card (CoinGecko) */}
+        {chain.market && (
+          <div className="card">
+            <div className="card-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {chain.market.imageUrl && (
+                  <img
+                    src={chain.market.imageUrl}
+                    alt={manifest.symbol}
+                    width={22}
+                    height={22}
+                    style={{ borderRadius: '50%' }}
+                  />
+                )}
+                <div>
+                  <h2 className="card-title">
+                    {manifest.symbol} Token Market{chain.market.marketCapRank ? ` · Rank #${chain.market.marketCapRank}` : ''}
+                  </h2>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Linked via CoinGecko (<code className="inline-code">{chain.market.coingeckoId}</code>) · cached 5m at edge
+                  </div>
+                </div>
+              </div>
+              <a href={chain.market.coingeckoUrl} target="_blank" rel="noreferrer" className="btn">
+                View on CoinGecko ↗
+              </a>
+            </div>
+            <div className="card-body">
+              <div className="hero-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">Price (USD)</div>
+                  <div className="dag-metric-val">{formatUsd(chain.market.priceUsd)}</div>
+                  <div
+                    className="dag-metric-note mono"
+                    style={{
+                      color:
+                        chain.market.priceChange24hPct == null
+                          ? 'var(--text-muted)'
+                          : chain.market.priceChange24hPct >= 0
+                            ? 'var(--accent-green)'
+                            : 'var(--accent-red)',
+                    }}
+                  >
+                    {chain.market.priceChange24hPct != null ? `${formatPct(chain.market.priceChange24hPct)} (24h)` : '24h change —'}
+                  </div>
+                </div>
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">Market Cap</div>
+                  <div className="dag-metric-val">{formatUsd(chain.market.marketCapUsd)}</div>
+                  <div className="dag-metric-note">Circulating valuation</div>
+                </div>
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">Fully Diluted (FDV)</div>
+                  <div className="dag-metric-val">{formatUsd(chain.market.fdvUsd)}</div>
+                  <div className="dag-metric-note">Max supply valuation</div>
+                </div>
+                <div className="dag-metric-box">
+                  <div className="dag-metric-label">24h Volume</div>
+                  <div className="dag-metric-val">{formatUsd(chain.market.volume24hUsd)}</div>
+                  <div className="dag-metric-note">Spot trading volume</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* DAG Parallel Execution Monitoring Card */}
         {isDag && (
           <div className="card">

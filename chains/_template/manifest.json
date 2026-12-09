@@ -17,6 +17,7 @@
   "websiteUrl": "https://example.com",
   "docsUrl": "https://docs.example.com",
   "collectorRepoUrl": "https://github.com/your-org/your-chainspecing-publisher",
+  "coingeckoId": "optional-coingecko-coin-id",
   "accentColor": "#3465da",
   "methodologyNotes": "Explain how your publisher counts valid transactions, blocks, and finality.",
   "publisherKeys": [

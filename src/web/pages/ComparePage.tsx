@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { ChainSummary } from '../../shared/types';
 import { DisclaimerBanner } from '../components/DisclaimerBanner';
-import { formatCount, formatMs, formatTps } from '../lib/format';
+import { formatCount, formatMs, formatTps, formatUsd } from '../lib/format';
 
 interface ComparePageProps {
   chains: ChainSummary[];
@@ -126,6 +126,16 @@ export function ComparePage({ chains, onNavigate }: ComparePageProps) {
                   {activeChains.map((c) => (
                     <td key={c.manifest.slug} className="right mono">
                       {formatCount(c.totalTransactions)}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td>Token Price / Market Cap</td>
+                  {activeChains.map((c) => (
+                    <td key={c.manifest.slug} className="right mono">
+                      {c.market?.priceUsd != null
+                        ? `${formatUsd(c.market.priceUsd)} (${formatUsd(c.market.marketCapUsd)})`
+                        : '—'}
                     </td>
                   ))}
                 </tr>

@@ -44,6 +44,7 @@ export interface ChainManifest {
   websiteUrl: string;
   docsUrl?: string;
   collectorRepoUrl?: string;
+  coingeckoId?: string;
   accentColor?: string;
   methodologyNotes: string;
   historicalBaseline?: HistoricalBaseline;
@@ -93,8 +94,22 @@ export interface ChainProofRecord {
   repEndpoints?: string[];
 }
 
+export interface TokenMarketData {
+  coingeckoId: string;
+  priceUsd: number | null;
+  priceChange24hPct: number | null;
+  marketCapUsd: number | null;
+  fdvUsd: number | null;
+  volume24hUsd: number | null;
+  marketCapRank: number | null;
+  imageUrl?: string | null;
+  coingeckoUrl: string;
+  updatedAt: number;
+}
+
 export interface ChainSummary {
   manifest: ChainManifest;
+  market: TokenMarketData | null;
   live: boolean;
   stale: boolean;
   lastUpdated: number | null;

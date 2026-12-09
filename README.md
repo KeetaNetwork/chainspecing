@@ -51,4 +51,21 @@ Open `http://127.0.0.1:8787` — Keeta Mainnet & Testnet poll live immediately o
    pnpm run deploy
    ```
 4. Attach `chainspecing.xyz` as a Custom Domain on the Worker in Cloudflare Dashboard.
-5. (Optional) Set `ADMIN_TOKEN` via `npx wrangler secret put ADMIN_TOKEN` for instant `/api/v1/admin/status/:slug` takedowns.
+5. (Optional) Set Worker secrets:
+   ```bash
+   npx wrangler secret put COINGECKO_API_KEY   # CoinGecko Demo or Pro API key (5m KV cached)
+   npx wrangler secret put ADMIN_TOKEN         # Instant /api/v1/admin/status/:slug takedowns
+   ```
+   *(If using a CoinGecko Pro key, also add `"COINGECKO_API_TIER": "pro"` under `vars` in `wrangler.jsonc`; Demo keys work automatically with no tier change.)*
+
+## Backfilling Historical Keeta Data (Mainnet & Testnet)
+
+Walk Keeta's representative ledger history (`/api/node/ledger/history`) backward and import hourly + 48h minute buckets into Cloudflare D1:
+
+```bash
+# Backfill last 30 days for both Mainnet & Testnet and import into remote D1:
+pnpm backfill:keeta --network both --days 30 --execute --remote
+
+# Backfill all history back to genesis (resumable with --resume):
+pnpm backfill:keeta --network both --days all --execute --remote
+```

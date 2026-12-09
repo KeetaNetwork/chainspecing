@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type { ChainSummary } from '../../shared/types';
 import { DisclaimerBanner } from '../components/DisclaimerBanner';
 import { Sparkline } from '../components/Sparkline';
-import { formatAgo, formatCount, formatMs, formatTps } from '../lib/format';
+import { formatAgo, formatCount, formatMs, formatPct, formatTps, formatUsd } from '../lib/format';
 
 interface LeaderboardPageProps {
   chains: ChainSummary[];
@@ -232,7 +232,35 @@ export function LeaderboardPage({ chains, loading, onRefresh, onNavigate }: Lead
                               {manifest.symbol.slice(0, 2)}
                             </span>
                             <div>
-                              <div className="chain-name">{manifest.name}</div>
+                              <div className="chain-name" style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                                <span>{manifest.name}</span>
+                                {item.market?.priceUsd != null && (
+                                  <span
+                                    className="mono"
+                                    style={{
+                                      fontSize: 11.5,
+                                      fontWeight: 500,
+                                      color: 'var(--text-secondary)',
+                                      background: 'var(--bg-canvas)',
+                                      border: '1px solid var(--border-light)',
+                                      borderRadius: 5,
+                                      padding: '1px 6px',
+                                    }}
+                                  >
+                                    {formatUsd(item.market.priceUsd)}
+                                    {item.market.priceChange24hPct != null && (
+                                      <span
+                                        style={{
+                                          marginLeft: 5,
+                                          color: item.market.priceChange24hPct >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                                        }}
+                                      >
+                                        {formatPct(item.market.priceChange24hPct)}
+                                      </span>
+                                    )}
+                                  </span>
+                                )}
+                              </div>
                               <div className="chain-meta">
                                 <span>{manifest.category}</span>
                                 <span>·</span>

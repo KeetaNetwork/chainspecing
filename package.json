@@ -8,6 +8,7 @@
   "scripts": {
     "build:registry": "tsx scripts/build-registry.ts",
     "validate:chains": "tsx scripts/validate-chains.ts",
+    "backfill:keeta": "tsx scripts/backfill-keeta.ts",
     "cli": "tsx scripts/cli.ts",
     "dev:web": "vite",
     "dev:worker": "pnpm build:registry && wrangler dev --local",
