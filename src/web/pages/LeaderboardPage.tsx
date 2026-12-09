@@ -54,18 +54,6 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                 <span className="mono" style={{ color: '#fff' }}>SLH-DSA-128s</span> key and publish their own data.
               </p>
             </div>
-            <div className="toolbar">
-              <a
-                href="/submit"
-                className="btn btn-primary"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('/submit');
-                }}
-              >
-                + List Your Chain
-              </a>
-            </div>
           </div>
 
           <div className="hero-kpis">
