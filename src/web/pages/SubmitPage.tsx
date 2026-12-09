@@ -69,8 +69,9 @@ pnpm cli keygen --alg SLH-DSA-SHA2-128s --id mychain-2026-01`}</pre>
           </div>
           <div className="card-body">
             <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Run a lightweight cron (every 30–60s) from your own infrastructure using our CLI or{' '}
-              <code>signIngestPayload()</code> helper. Signatures are verified in ~2ms at the Cloudflare edge.
+              Run a lightweight cron (every 30–60s; throttled to <strong>1 push per 30 seconds</strong> per network)
+              from your own infrastructure using our CLI or <code>signIngestPayload()</code> helper. Signatures are
+              verified in ~2ms at the Cloudflare edge.
             </p>
             <pre className="code-block">{`CHAINSPECING_SECRET_KEY="<your-64-byte-b64url-secret-key>" \\
 pnpm cli publish \\

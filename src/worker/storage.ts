@@ -49,7 +49,45 @@ interface ChainStateRow {
 }
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
-const RATE_LIMIT_MS = 10_000;
+export const INGEST_THROTTLE_MS = 30_000;
+
+export function evaluateThrottle(
+  lastAcceptedAtMs: number | null,
+  nowMs = Date.now(),
+  windowMs = INGEST_THROTTLE_MS,
+): { allowed: boolean; retryAfterSec: number } {
+  if (lastAcceptedAtMs == null || !Number.isFinite(lastAcceptedAtMs)) {
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  const elapsed = nowMs - lastAcceptedAtMs;
+  if (elapsed < windowMs) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((windowMs - elapsed) / 1000)),
+    };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+export async function checkIngestThrottle(
+  env: Env,
+  slug: string,
+  nowMs = Date.now(),
+): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  const [kvRaw, dbRow] = await Promise.all([
+    env.KV.get(`ingest_last:${slug}`),
+    env.DB.prepare('SELECT last_ts FROM chain_state WHERE slug = ?').bind(slug).first<{ last_ts: number }>(),
+  ]);
+  const kvTs = kvRaw ? Number(kvRaw) : null;
+  const dbTs = dbRow?.last_ts ?? null;
+  const lastAccepted =
+    kvTs != null && dbTs != null ? Math.max(kvTs, dbTs) : (kvTs ?? dbTs);
+  return evaluateThrottle(lastAccepted, nowMs, INGEST_THROTTLE_MS);
+}
+
+export async function markIngestAccepted(env: Env, slug: string, nowMs = Date.now()): Promise<void> {
+  await env.KV.put(`ingest_last:${slug}`, String(nowMs), { expirationTtl: 120 });
+}
 
 export function applyResetProofCounter(
   rawValue: number | null | undefined,
@@ -106,15 +144,18 @@ export async function recordSample(params: {
   repLatencyMs?: number | null;
   source: string;
   proof: ChainProofRecord;
-}): Promise<{ rateLimited?: boolean }> {
+}): Promise<{ rateLimited?: boolean; retryAfterSec?: number }> {
   const { env, manifest, ts } = params;
 
   const prev = await env.DB.prepare('SELECT * FROM chain_state WHERE slug = ?')
     .bind(manifest.slug)
     .first<ChainStateRow>();
 
-  if (prev && params.source === 'pqc-push' && ts - prev.last_ts < RATE_LIMIT_MS) {
-    return { rateLimited: true };
+  if (prev && params.source === 'pqc-push') {
+    const check = evaluateThrottle(prev.last_ts, Date.now(), INGEST_THROTTLE_MS);
+    if (!check.allowed) {
+      return { rateLimited: true, retryAfterSec: check.retryAfterSec };
+    }
   }
 
   const baseline = manifest.historicalBaseline;

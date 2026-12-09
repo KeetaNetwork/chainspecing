@@ -9,6 +9,7 @@ import {
   verifySignedEnvelope,
 } from '../src/shared/pqc';
 import type { IngestMetricsPayload } from '../src/shared/types';
+import { INGEST_THROTTLE_MS, evaluateThrottle } from '../src/worker/storage';
 
 describe('SLH-DSA-128s PQC ingest authentication', () => {
   const samplePayload: IngestMetricsPayload = {
@@ -74,5 +75,20 @@ describe('SLH-DSA-128s PQC ingest authentication', () => {
       nowMs: now + 300_000,
     });
     expect(expired.ok).toBe(false);
+  });
+
+  it('enforces strict 30-second per-network ingest throttle', () => {
+    expect(INGEST_THROTTLE_MS).toBe(30_000);
+    const t0 = 1_700_000_000_000;
+
+    // First push allowed
+    expect(evaluateThrottle(null, t0)).toEqual({ allowed: true, retryAfterSec: 0 });
+
+    // Immediate & 29.5s later pushes rejected with Retry-After
+    expect(evaluateThrottle(t0, t0 + 1_000)).toEqual({ allowed: false, retryAfterSec: 29 });
+    expect(evaluateThrottle(t0, t0 + 29_500)).toEqual({ allowed: false, retryAfterSec: 1 });
+
+    // At 30s allowed again
+    expect(evaluateThrottle(t0, t0 + 30_000)).toEqual({ allowed: true, retryAfterSec: 0 });
   });
 });

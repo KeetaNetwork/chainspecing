@@ -5,11 +5,13 @@ import { SELF_REPORTED_DISCLAIMER } from '../shared/disclaimer';
 import { verifySignedEnvelope } from '../shared/pqc';
 import type { SignedIngestEnvelope } from '../shared/types';
 import {
+  checkIngestThrottle,
   consumeNonce,
   getChainHistory,
   getChainProof,
   getChainSummaries,
   isChainBlocked,
+  markIngestAccepted,
   pollAllKeetaNetworks,
   recordSample,
   validateIngestPayload,
@@ -114,6 +116,19 @@ export function createApiRouter() {
       return c.json({ error: 'Listing is suspended or removed under chainspecing.xyz Terms.' }, 403);
     }
 
+    const nowMs = Date.now();
+    const throttle = await checkIngestThrottle(c.env, slug, nowMs);
+    if (!throttle.allowed) {
+      c.header('Retry-After', String(throttle.retryAfterSec));
+      return c.json(
+        {
+          error: 'Rate limit exceeded: networks may publish at most once every 30 seconds.',
+          retryAfterSeconds: throttle.retryAfterSec,
+        },
+        429,
+      );
+    }
+
     let envelope: SignedIngestEnvelope;
     try {
       envelope = (await c.req.json()) as SignedIngestEnvelope;
@@ -155,7 +170,7 @@ export function createApiRouter() {
     const result = await recordSample({
       env: c.env,
       manifest,
-      ts: envelope.timestamp,
+      ts: nowMs,
       windowSeconds: envelope.payload.windowSeconds,
       tps: envelope.payload.tps,
       txCountWindow: envelope.payload.txCountWindow,
@@ -187,8 +202,18 @@ export function createApiRouter() {
     });
 
     if (result.rateLimited) {
-      return c.json({ error: 'Rate limit: wait at least 10 seconds between updates.' }, 429);
+      const retry = result.retryAfterSec ?? 30;
+      c.header('Retry-After', String(retry));
+      return c.json(
+        {
+          error: 'Rate limit exceeded: networks may publish at most once every 30 seconds.',
+          retryAfterSeconds: retry,
+        },
+        429,
+      );
     }
+
+    await markIngestAccepted(c.env, slug, nowMs);
 
     return c.json(
       {
