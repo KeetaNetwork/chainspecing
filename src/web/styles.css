@@ -108,17 +108,6 @@ a:hover {
   text-decoration: none;
 }
 
-.brand-tag {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-on-dark-muted);
-  border: 1px solid var(--border-dark);
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-}
-
 .nav-links {
   display: flex;
   align-items: stretch;

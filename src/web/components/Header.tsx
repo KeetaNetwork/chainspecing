@@ -23,7 +23,6 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
       <div className="container site-header-inner">
         <a href="/" className="brand" onClick={(e) => handleClick(e, '/')}>
           <span>chainspecing.xyz</span>
-          <span className="brand-tag">SLH-DSA-128s</span>
         </a>
 
         <nav className="nav-links" aria-label="Main navigation">
