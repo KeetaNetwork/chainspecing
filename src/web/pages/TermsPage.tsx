@@ -18,7 +18,6 @@ export function TermsPage() {
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Key Terms</h2>
-            <span className="badge">Effective {CURRENT_TERMS_VERSION}</span>
           </div>
           <div className="card-body" style={{ display: 'grid', gap: 18, maxWidth: 820 }}>
             <div
