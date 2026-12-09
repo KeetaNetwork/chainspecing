@@ -241,14 +241,10 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                                 <span>·</span>
                                 <span>{manifest.network}</span>
                                 {isDag && <span className="badge badge-dag">DAG</span>}
-                                {manifest.ingestionMode === 'keeta-sdk-live' ? (
-                                  <span className={`badge ${item.live ? 'badge-live' : 'badge-stale'}`}>
-                                    <span className="dot" />
-                                    {item.live ? 'SDK Live' : 'Stale'}
-                                  </span>
-                                ) : (
+                                {manifest.ingestionMode === 'pqc-push' && (
                                   <span className="badge badge-pqc">SLH-DSA-128s</span>
                                 )}
+                                {!item.live && <span className="badge badge-stale">Stale</span>}
                               </div>
                             </div>
                           </div>

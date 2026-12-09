@@ -400,7 +400,7 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
             <div className="card-header">
               <h3 className="card-title">Methodology &amp; Data Provenance</h3>
               <span className="badge badge-pqc">
-                {manifest.ingestionMode === 'keeta-sdk-live' ? 'Keeta SDK Live' : 'SLH-DSA-128s Signed'}
+                {manifest.ingestionMode === 'pqc-push' ? 'SLH-DSA-128s Signed' : 'Live Network Feed'}
               </span>
             </div>
             <div className="card-body">
