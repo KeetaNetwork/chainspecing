@@ -1,33 +1,28 @@
 # chainspecing.xyz
 
-Free, open-source blockchain performance tracker running on a cheap Cloudflare stack (**Workers + D1 + KV + Assets**).
+Open-source blockchain performance tracker where network teams publish and maintain their own throughput, finality, and methodology data for free.
 
-- **$0 to list, forever:** Teams open a public GitHub PR registering their network manifest and a **Post-Quantum `SLH-DSA-128s` (NIST FIPS 205)** public key. Once approved and merged, their key is authorized to publish stats **exclusively** for their network (`POST /api/v1/ingest/:slug`).
-- **Keeta Live DAG Monitoring:** Keeta Mainnet and Keeta Testnet are polled live directly inside the Cloudflare Worker Cron Trigger via `@keetanetwork/keetanet-client` across representatives—tracking parallel operations/sec (TPS), parallel blocks/sec (BPS), ops/block density, settlement P50/P95 latency histograms, and multi-representative DAG skew, with historical high-water marks preserved against resets.
-- **Self-Reported Disclaimer & Moderation:** All published metrics are explicitly labeled as self-reported and not represented as accurate. Under `/terms`, `chainspecing.xyz` reserves the right to request verifiable proof of any stats and to suspend, revoke keys, or remove any listing at any time for any reason.
+Operated by [keeta.com](https://keeta.com) for the benefit of a healthy, open, and transparent cryptocurrency community.
 
-## Quick Start (Local)
+## How It Works
 
-```bash
-pnpm install
-pnpm validate:chains
-pnpm db:migrate:local
-pnpm dev
-```
+1. **Open Registry via GitHub PR:** Teams register their network metadata, reporting methodology, optional CoinGecko token ID, logo, and a post-quantum **`SLH-DSA-128s` (NIST FIPS 205)** public key under `chains/<slug>/manifest.json`.
+2. **Scoped Post-Quantum Publishing:** Once a pull request is approved and merged, the registered `SLH-DSA-128s` key is authorized to publish signed metrics exclusively to `POST /api/v1/ingest/<slug>` (throttled to 1 update every 30 seconds).
+3. **Transparent Methodology & Terms:** Every listing declares how it calculates TPS, finality, and peak windows. All published stats are self-reported and provided "as is"—under [chainspecing.xyz/terms](https://chainspecing.xyz/terms), we reserve the right to request proof of any published stats and to suspend or remove any listing at any time.
 
-Open `http://127.0.0.1:8787` — Keeta Mainnet & Testnet poll live immediately on first load.
+## Listing Your Network
 
-## Submitting Your Network (Free via PR)
-
-1. Generate an `SLH-DSA-SHA2-128s` keypair locally:
+1. Generate an `SLH-DSA-SHA2-128s` keypair locally (never commit your secret key):
    ```bash
+   pnpm install
    pnpm cli keygen --alg SLH-DSA-SHA2-128s --id mychain-2026-01
    ```
-2. Copy `chains/_template/manifest.json` to `chains/<your-slug>/manifest.json`, paste your 32-byte `publicKeyBase64Url`, and validate:
+2. Copy `chains/_template/manifest.json` to `chains/<your-slug>/manifest.json`, add your public key, `reportingMethodology`, and optional `logo.{svg,png,jpg}`, then validate:
    ```bash
    pnpm validate:chains
    ```
-3. Open a Pull Request and check the `/terms` agreement box. Once merged, publish updates:
+3. Open a Pull Request and confirm the [Terms & Listing Policy](https://chainspecing.xyz/terms) checklist.
+4. Once merged, push signed updates using the CLI or `signIngestPayload()` helper:
    ```bash
    CHAINSPECING_SECRET_KEY="<secret>" pnpm cli publish \
      --url https://chainspecing.xyz \
@@ -37,36 +32,13 @@ Open `http://127.0.0.1:8787` — Keeta Mainnet & Testnet poll live immediately o
      --tx-window 25230
    ```
 
-## Deploy to Cloudflare
+## Public API & Badges
 
-1. Create D1 database and KV namespace:
-   ```bash
-   npx wrangler d1 create chainspecing-db
-   npx wrangler kv namespace create KV
-   ```
-2. Paste the returned `database_id` and KV `id` into `wrangler.jsonc`.
-3. Run the remote D1 migration and deploy:
-   ```bash
-   pnpm db:migrate:remote
-   pnpm run deploy
-   ```
-4. Attach `chainspecing.xyz` as a Custom Domain on the Worker in Cloudflare Dashboard.
-5. (Optional) Set Worker secrets:
-   ```bash
-   npx wrangler secret put COINGECKO_API_KEY   # CoinGecko Demo or Pro API key (5m KV cached)
-   npx wrangler secret put ADMIN_TOKEN         # Instant /api/v1/admin/status/:slug takedowns
-   ```
-   *(If using a CoinGecko Pro key, also add `"COINGECKO_API_TIER": "pro"` under `vars` in `wrangler.jsonc`; Demo keys work automatically with no tier change.)*
+- `GET https://chainspecing.xyz/api/v1/chains` — Live summaries across listed networks
+- `GET https://chainspecing.xyz/api/v1/chains/:slug/history?range=1h|24h|7d|30d` — Rolling 30-day chart data
+- `GET https://chainspecing.xyz/api/v1/chains/:slug/proof` — Latest signed provenance record
+- `GET https://chainspecing.xyz/badge/:slug.svg` — Embeddable live TPS SVG badge
 
-## Backfilling Historical Keeta Data (Mainnet & Testnet)
+## License
 
-Walk Keeta's representative ledger history (`/api/node/ledger/history`) backward and import up to 30 days of hourly chart buckets + 48h minute buckets into Cloudflare D1 (chart data is auto-pruned at 30 days while all-time top stats remain in `chain_state`):
-
-```bash
-# Backfill last 30 days for both Mainnet & Testnet and import into remote D1:
-pnpm backfill:keeta --network both --days 30 --execute --remote
-
-# Resume an interrupted run, or flush an existing checkpoint to D1:
-pnpm backfill:keeta --network test --days 30 --resume --execute --remote
-pnpm backfill:keeta --network main --from-checkpoint --execute --remote
-```
+[MIT](LICENSE)
