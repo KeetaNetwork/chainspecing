@@ -69,7 +69,8 @@ function printUsage() {
 
 Walks Keeta's representative ledger history (/api/node/ledger/history) backward,
 counting exact parallel DAG operations per block, blocks/sec, settlement latency,
-and hourly/minute throughput buckets, then generates (and optionally imports) D1 SQL.
+per-minute & per-second peak bursts, and continuous hourly buckets, then writes
+and optionally imports SQL per network immediately as each finishes.
 
 Usage:
   pnpm backfill:keeta [options]
@@ -80,8 +81,9 @@ Options:
   --page-size <N>            Staples per API page (default: 200)
   --max-pages <N>            Optional safety cap on pages per network (default: unlimited)
   --resume                   Resume from .backfill/checkpoint-<network>.json if present
-  --out <path>               Output SQL file path (default: .backfill/keeta-backfill.sql)
-  --execute                  Run wrangler d1 execute automatically after generating SQL
+  --from-checkpoint          Skip network fetch; generate/import SQL from existing checkpoint JSON
+  --out <path>               Output SQL file path (default: .backfill/keeta-backfill-<net>.sql)
+  --execute                  Run wrangler d1 execute automatically after each network finishes
   --remote                   Target remote Cloudflare D1 (used with --execute)
   --local                    Target local D1 (default when --execute is set without --remote)
   --help                     Show this help
@@ -123,11 +125,24 @@ async function backfillNetwork(params: {
   pageSize: number;
   maxPages: number | null;
   resume: boolean;
+  fromCheckpoint: boolean;
 }): Promise<Checkpoint> {
-  const { network, cutoffMs, pageSize, maxPages, resume } = params;
+  const { network, cutoffMs, pageSize, maxPages, resume, fromCheckpoint } = params;
   const slug = network === 'main' ? 'keeta-mainnet' : 'keeta-testnet';
-  const endpoints = KeetaNet.Client.Config.getDefaultConfig(network).representatives.map((r) => r.endpoints.api);
   const checkpointPath = path.join(BACKFILL_DIR, `checkpoint-${network}.json`);
+
+  if (fromCheckpoint) {
+    if (!fs.existsSync(checkpointPath)) {
+      throw new Error(`Checkpoint not found at ${checkpointPath}`);
+    }
+    const existing = JSON.parse(fs.readFileSync(checkpointPath, 'utf8')) as Checkpoint;
+    console.log(
+      `[${slug}] Loaded checkpoint: ${existing.staplesProcessed.toLocaleString()} staples, ${Object.keys(existing.hours).length} hourly buckets, ${Object.keys(existing.minutes).length} 1m buckets.`,
+    );
+    return existing;
+  }
+
+  const endpoints = KeetaNet.Client.Config.getDefaultConfig(network).representatives.map((r) => r.endpoints.api);
 
   let state: Checkpoint;
   if (resume && fs.existsSync(checkpointPath)) {
@@ -152,6 +167,8 @@ async function backfillNetwork(params: {
 
   const rawCutoffMs = Date.now() - 48 * 3_600_000;
   const secondCounts = new Map<number, number>();
+  // Track per-minute tx counts across the ENTIRE backfill span (so hourly peak TPS is accurate for all 30d/all-time)
+  const allMinuteCounts = new Map<number, number>();
   const seenCursors = new Set<string>();
   if (state.cursor) seenCursors.add(state.cursor);
 
@@ -217,6 +234,12 @@ async function backfillNetwork(params: {
       secondCounts.set(secTs, secTotal);
       if (secTotal > state.maxSecondTps) state.maxSecondTps = secTotal;
 
+      const minTs = Math.floor(ts / 60_000) * 60_000;
+      const minTotal = (allMinuteCounts.get(minTs) ?? 0) + txCount;
+      allMinuteCounts.set(minTs, minTotal);
+      const minTpsAll = minTotal / 60;
+      if (minTpsAll > state.maxMinuteTps) state.maxMinuteTps = minTpsAll;
+
       const hourTs = Math.floor(ts / 3_600_000) * 3_600_000;
       const hourKey = String(hourTs);
       let h = state.hours[hourKey];
@@ -238,10 +261,10 @@ async function backfillNetwork(params: {
       h.settlementSumMs += settleSum;
       h.settlementCount += settleCnt;
       if (secTotal > h.maxSecondTps) h.maxSecondTps = secTotal;
+      if (minTpsAll > h.maxMinuteTps) h.maxMinuteTps = minTpsAll;
 
-      const minTs = Math.floor(ts / 60_000) * 60_000;
-      const minKey = String(minTs);
       if (ts >= rawCutoffMs) {
+        const minKey = String(minTs);
         let m = state.minutes[minKey];
         if (!m) {
           m = { ts: minTs, txCount: 0, blockCount: 0, settlementSumMs: 0, settlementCount: 0 };
@@ -251,9 +274,6 @@ async function backfillNetwork(params: {
         m.blockCount += blockCount;
         m.settlementSumMs += settleSum;
         m.settlementCount += settleCnt;
-        const minTps = m.txCount / 60;
-        if (minTps > h.maxMinuteTps) h.maxMinuteTps = minTps;
-        if (minTps > state.maxMinuteTps) state.maxMinuteTps = minTps;
       }
     }
 
@@ -278,20 +298,20 @@ async function backfillNetwork(params: {
     }
   }
 
-  // Finalize per-hour active minute counts & peak minute TPS
-  for (const m of Object.values(state.minutes)) {
-    const hKey = String(Math.floor(m.ts / 3_600_000) * 3_600_000);
-    const h = state.hours[hKey];
-    if (h) {
-      h.activeMinutes += 1;
-      const minTps = m.txCount / 60;
-      if (minTps > h.maxMinuteTps) h.maxMinuteTps = minTps;
-    }
+  // Finalize active minute counts per hour
+  const minutesByHour = new Map<number, number>();
+  for (const minTs of allMinuteCounts.keys()) {
+    const hTs = Math.floor(minTs / 3_600_000) * 3_600_000;
+    minutesByHour.set(hTs, (minutesByHour.get(hTs) ?? 0) + 1);
+  }
+  for (const [hTs, cnt] of minutesByHour.entries()) {
+    const h = state.hours[String(hTs)];
+    if (h) h.activeMinutes = Math.max(h.activeMinutes, cnt);
   }
 
   fs.writeFileSync(checkpointPath, JSON.stringify(state), 'utf8');
   console.log(
-    `[${slug}] Done: ${state.staplesProcessed.toLocaleString()} staples across ${Object.keys(state.hours).length} hourly buckets and ${Object.keys(state.minutes).length} recent 1m buckets (peak 1s: ${state.maxSecondTps} tx/s).`,
+    `[${slug}] Done: ${state.staplesProcessed.toLocaleString()} staples across ${Object.keys(state.hours).length} active hours & ${Object.keys(state.minutes).length} recent 1m buckets (peak 1s: ${state.maxSecondTps} tx/s, peak 1m: ${state.maxMinuteTps.toFixed(2)} tx/s).`,
   );
   return state;
 }
@@ -300,21 +320,48 @@ function sqlNum(n: number | null | undefined): string {
   return n == null || !Number.isFinite(n) ? 'NULL' : String(Number(n.toFixed(4)));
 }
 
-function generateSql(checkpoints: Checkpoint[]): string {
+function generateSqlForCheckpoint(cp: Checkpoint): string {
   const lines: string[] = [
     '-- Generated by scripts/backfill-keeta.ts',
-    `-- Timestamp: ${new Date().toISOString()}`,
+    `-- Network: ${cp.slug} | Timestamp: ${new Date().toISOString()}`,
     '',
   ];
 
-  for (const cp of checkpoints) {
-    const slug = cp.slug.replace(/'/g, "''");
-    lines.push(`-- === ${cp.slug} (${cp.staplesProcessed} staples, ${Object.keys(cp.hours).length} hours) ===`);
+  const slug = cp.slug.replace(/'/g, "''");
+  const sortedActiveHours = Object.values(cp.hours).sort((a, b) => a.hourTs - b.hourTs);
 
-    const sortedHours = Object.values(cp.hours).sort((a, b) => a.hourTs - b.hourTs);
-    for (const h of sortedHours) {
+  // Emit continuous hourly series (filling quiet hours with 0 TPS so 7D/30D charts have unbroken resolution)
+  if (sortedActiveHours.length > 0) {
+    const firstHour = sortedActiveHours[0].hourTs;
+    const lastHour = sortedActiveHours[sortedActiveHours.length - 1].hourTs;
+    const spanHours = Math.round((lastHour - firstHour) / 3_600_000);
+    const fillZeroHours = spanHours <= 24 * 90; // fill continuous hours up to 90 days
+
+    const emittedHours: HourBucket[] = [];
+    if (fillZeroHours) {
+      for (let hTs = firstHour; hTs <= lastHour; hTs += 3_600_000) {
+        emittedHours.push(
+          cp.hours[String(hTs)] ?? {
+            hourTs: hTs,
+            txCount: 0,
+            blockCount: 0,
+            maxSecondTps: 0,
+            maxMinuteTps: 0,
+            settlementSumMs: 0,
+            settlementCount: 0,
+            activeMinutes: 0,
+          },
+        );
+      }
+    } else {
+      emittedHours.push(...sortedActiveHours);
+    }
+
+    lines.push(`-- === ${cp.slug} (${cp.staplesProcessed} staples, ${emittedHours.length} hourly buckets) ===`);
+
+    for (const h of emittedHours) {
       const avgTps = h.txCount / 3600;
-      const maxTps = Math.max(h.maxMinuteTps, avgTps);
+      const maxTps = Math.max(h.maxMinuteTps, h.maxSecondTps > 0 ? Math.min(h.maxSecondTps, h.txCount) : 0, avgTps);
       const avgBps = h.blockCount / 3600;
       const avgOpsPerBlock = h.blockCount > 0 ? h.txCount / h.blockCount : null;
       const avgLatency = h.settlementCount > 0 ? h.settlementSumMs / h.settlementCount : null;
@@ -324,46 +371,62 @@ function generateSql(checkpoints: Checkpoint[]): string {
         `INSERT INTO samples_hourly (slug, hour_ts, avg_tps, max_tps, avg_bps, avg_ops_per_block, tx_count, avg_block_time_ms, avg_finality_ms, sample_count) ` +
           `VALUES ('${slug}', ${h.hourTs}, ${sqlNum(avgTps)}, ${sqlNum(maxTps)}, ${sqlNum(avgBps)}, ${sqlNum(avgOpsPerBlock)}, ${h.txCount}, ${sqlNum(avgLatency)}, ${sqlNum(avgLatency)}, ${sampleCount}) ` +
           `ON CONFLICT(slug, hour_ts) DO UPDATE SET ` +
-          `avg_tps = excluded.avg_tps, max_tps = MAX(samples_hourly.max_tps, excluded.max_tps), ` +
-          `avg_bps = excluded.avg_bps, avg_ops_per_block = excluded.avg_ops_per_block, ` +
+          `avg_tps = MAX(samples_hourly.avg_tps, excluded.avg_tps), max_tps = MAX(samples_hourly.max_tps, excluded.max_tps), ` +
+          `avg_bps = COALESCE(excluded.avg_bps, samples_hourly.avg_bps), ` +
+          `avg_ops_per_block = COALESCE(excluded.avg_ops_per_block, samples_hourly.avg_ops_per_block), ` +
           `tx_count = MAX(samples_hourly.tx_count, excluded.tx_count), ` +
           `avg_block_time_ms = COALESCE(excluded.avg_block_time_ms, samples_hourly.avg_block_time_ms), ` +
           `avg_finality_ms = COALESCE(excluded.avg_finality_ms, samples_hourly.avg_finality_ms), ` +
           `sample_count = MAX(samples_hourly.sample_count, excluded.sample_count);`,
       );
     }
-
-    const sortedMinutes = Object.values(cp.minutes).sort((a, b) => a.ts - b.ts);
-    if (sortedMinutes.length > 0) {
-      const minStart = sortedMinutes[0].ts;
-      const minEnd = sortedMinutes[sortedMinutes.length - 1].ts;
-      lines.push(
-        `DELETE FROM samples_raw WHERE slug = '${slug}' AND source = 'keeta-backfill' AND ts BETWEEN ${minStart} AND ${minEnd};`,
-      );
-      for (const m of sortedMinutes) {
-        const tps = m.txCount / 60;
-        const bps = m.blockCount / 60;
-        const opsPerBlock = m.blockCount > 0 ? m.txCount / m.blockCount : null;
-        const latency = m.settlementCount > 0 ? m.settlementSumMs / m.settlementCount : null;
-        lines.push(
-          `INSERT INTO samples_raw (slug, ts, window_seconds, tps, bps, ops_per_block, tx_count_window, block_time_ms, finality_ms, source) ` +
-            `VALUES ('${slug}', ${m.ts}, 60, ${sqlNum(tps)}, ${sqlNum(bps)}, ${sqlNum(opsPerBlock)}, ${m.txCount}, ${sqlNum(latency)}, ${sqlNum(latency)}, 'keeta-backfill');`,
-        );
-      }
-    }
-
-    if (cp.maxMinuteTps > 0 || cp.maxSecondTps > 0) {
-      lines.push(
-        `UPDATE chain_state SET ` +
-          `max_tps_sustained = MAX(max_tps_sustained, ${sqlNum(cp.maxMinuteTps)}), ` +
-          `max_tps_burst = MAX(max_tps_burst, ${sqlNum(cp.maxSecondTps)}) ` +
-          `WHERE slug = '${slug}';`,
-      );
-    }
-    lines.push('');
   }
 
+  const sortedMinutes = Object.values(cp.minutes).sort((a, b) => a.ts - b.ts);
+  if (sortedMinutes.length > 0) {
+    const minStart = sortedMinutes[0].ts;
+    const minEnd = sortedMinutes[sortedMinutes.length - 1].ts;
+    lines.push(
+      `DELETE FROM samples_raw WHERE slug = '${slug}' AND source = 'keeta-backfill' AND ts BETWEEN ${minStart} AND ${minEnd};`,
+    );
+    for (const m of sortedMinutes) {
+      const tps = m.txCount / 60;
+      const bps = m.blockCount / 60;
+      const opsPerBlock = m.blockCount > 0 ? m.txCount / m.blockCount : null;
+      const latency = m.settlementCount > 0 ? m.settlementSumMs / m.settlementCount : null;
+      lines.push(
+        `INSERT INTO samples_raw (slug, ts, window_seconds, tps, bps, ops_per_block, tx_count_window, block_time_ms, finality_ms, source) ` +
+          `VALUES ('${slug}', ${m.ts}, 60, ${sqlNum(tps)}, ${sqlNum(bps)}, ${sqlNum(opsPerBlock)}, ${m.txCount}, ${sqlNum(latency)}, ${sqlNum(latency)}, 'keeta-backfill');`,
+      );
+    }
+  }
+
+  if (cp.maxMinuteTps > 0 || cp.maxSecondTps > 0) {
+    lines.push(
+      `UPDATE chain_state SET ` +
+        `max_tps_sustained = MAX(max_tps_sustained, ${sqlNum(cp.maxMinuteTps)}), ` +
+        `max_tps_burst = MAX(max_tps_burst, ${sqlNum(cp.maxSecondTps)}) ` +
+        `WHERE slug = '${slug}';`,
+    );
+  }
+  lines.push('');
+
   return lines.join('\n');
+}
+
+function clearHistoryKvCache(slug: string, remote: boolean) {
+  if (!remote) return;
+  for (const range of ['1h', '24h', '7d', '30d', 'all']) {
+    try {
+      execFileSync(
+        'npx',
+        ['wrangler', 'kv', 'key', 'delete', '--binding=KV', '--remote', `history:v1:${slug}:${range}`],
+        { stdio: 'ignore' },
+      );
+    } catch {
+      // Ignore if key does not exist
+    }
+  }
 }
 
 async function main() {
@@ -378,39 +441,53 @@ async function main() {
   const maxPagesRaw = getFlag('--max-pages');
   const maxPages = maxPagesRaw ? Number(maxPagesRaw) : null;
   const resume = hasFlag('--resume');
+  const fromCheckpoint = hasFlag('--from-checkpoint');
   const execute = hasFlag('--execute');
   const remote = hasFlag('--remote');
-  const outPath = path.resolve(process.cwd(), getFlag('--out') ?? '.backfill/keeta-backfill.sql');
+  const customOut = getFlag('--out');
 
   const networks: Array<'main' | 'test'> =
     networkArg === 'main' ? ['main'] : networkArg === 'test' ? ['test'] : ['main', 'test'];
 
   const cutoffMs = daysArg === 'all' ? null : Date.now() - Number(daysArg) * 86_400_000;
-  if (daysArg !== 'all' && (!Number.isFinite(cutoffMs) || Number(daysArg) <= 0)) {
+  if (!fromCheckpoint && daysArg !== 'all' && (!Number.isFinite(cutoffMs) || Number(daysArg) <= 0)) {
     console.error(`Invalid --days value: "${daysArg}". Use a positive number or "all".`);
     process.exit(1);
   }
 
   fs.mkdirSync(BACKFILL_DIR, { recursive: true });
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
 
-  const results: Checkpoint[] = [];
   for (const net of networks) {
-    results.push(await backfillNetwork({ network: net, cutoffMs, pageSize, maxPages, resume }));
-  }
-
-  const sql = generateSql(results);
-  fs.writeFileSync(outPath, sql, 'utf8');
-  console.log(`\nWrote backfill SQL (${(Buffer.byteLength(sql) / 1024).toFixed(1)} KB) to ${outPath}`);
-
-  if (execute) {
-    const targetFlag = remote ? '--remote' : '--local';
-    console.log(`Executing backfill SQL against ${remote ? 'REMOTE' : 'LOCAL'} D1...`);
-    execFileSync('npx', ['wrangler', 'd1', 'execute', 'chainspecing-db', targetFlag, '--yes', `--file=${outPath}`], {
-      stdio: 'inherit',
+    const cp = await backfillNetwork({
+      network: net,
+      cutoffMs,
+      pageSize,
+      maxPages,
+      resume,
+      fromCheckpoint,
     });
-  } else {
-    console.log(`\nTo import into Cloudflare D1:\n  npx wrangler d1 execute chainspecing-db --remote --yes --file=${path.relative(process.cwd(), outPath)}`);
+    const outPath = path.resolve(
+      process.cwd(),
+      customOut && networks.length === 1 ? customOut : path.join('.backfill', `keeta-backfill-${net}.sql`),
+    );
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    const sql = generateSqlForCheckpoint(cp);
+    fs.writeFileSync(outPath, sql, 'utf8');
+    console.log(`[${cp.slug}] Wrote SQL (${(Buffer.byteLength(sql) / 1024).toFixed(1)} KB) to ${outPath}`);
+
+    if (execute) {
+      const targetFlag = remote ? '--remote' : '--local';
+      console.log(`[${cp.slug}] Importing into ${remote ? 'REMOTE' : 'LOCAL'} D1...`);
+      execFileSync('npx', ['wrangler', 'd1', 'execute', 'chainspecing-db', targetFlag, '--yes', `--file=${outPath}`], {
+        stdio: 'inherit',
+      });
+      clearHistoryKvCache(cp.slug, remote);
+      console.log(`[${cp.slug}] Imported and cleared KV history cache!`);
+    } else {
+      console.log(
+        `To import ${cp.slug}:\n  npx wrangler d1 execute chainspecing-db --remote --yes --file=${path.relative(process.cwd(), outPath)}`,
+      );
+    }
   }
 }
 
