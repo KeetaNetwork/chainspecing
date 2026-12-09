@@ -202,7 +202,7 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
               </a>
             </div>
             <div className="card-body">
-              <div className="hero-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+              <div className="market-kpis">
                 <div className="dag-metric-box">
                   <div className="dag-metric-label">Price (USD)</div>
                   <div className="dag-metric-val">{formatUsd(chain.market.priceUsd)}</div>

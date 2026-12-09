@@ -53,7 +53,7 @@ export function ComparePage({ chains, onNavigate }: ComparePageProps) {
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table compare-table">
               <thead>
                 <tr>
                   <th>Metric</th>

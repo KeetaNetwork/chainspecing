@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { formatCount, formatMs, formatTps } from '../lib/format';
 
 export interface ChartDataPoint {
@@ -126,8 +126,20 @@ export function TimeSeriesChart({
 }: TimeSeriesChartProps) {
   const gradId = useId().replace(/:/g, '');
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 760 : true,
+  );
 
-  const width = wide ? 1080 : 540;
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 761px)');
+    const onChange = () => setIsDesktop(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const useWide = wide && isDesktop;
+  const width = useWide ? 1080 : 540;
   const height = 216;
   const padLeft = 10;
   const padRight = 60;
@@ -220,12 +232,12 @@ export function TimeSeriesChart({
   };
 
   const yTicks = [1, 0.667, 0.333, 0];
-  const xTickFractions = sorted.length >= 2 && maxTs > minTs ? (wide ? [0, 0.2, 0.4, 0.6, 0.8, 1] : [0, 0.33, 0.66, 1]) : [];
+  const xTickFractions = sorted.length >= 2 && maxTs > minTs ? (useWide ? [0, 0.2, 0.4, 0.6, 0.8, 1] : [0, 0.33, 0.66, 1]) : [];
   const avgY = padTop + plotH - (avgVal / maxVal) * plotH;
 
-  // Tooltip horizontal anchor (% of container)
-  const tooltipLeftPct = activeCoord ? (activeCoord.x / width) * 100 : 0;
-  const alignRight = tooltipLeftPct > 62;
+  // Tooltip horizontal anchor (% of container) — clamped cleanly for mobile screens
+  const tooltipLeftPct = activeCoord ? Math.max(4, Math.min(96, (activeCoord.x / width) * 100)) : 0;
+  const alignRight = tooltipLeftPct > 55;
 
   return (
     <div className="card">

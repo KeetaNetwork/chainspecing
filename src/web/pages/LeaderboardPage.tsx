@@ -135,7 +135,8 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
             </div>
           </div>
 
-          <div className="table-wrap">
+          {/* Desktop / Tablet Table */}
+          <div className="table-wrap desktop-only">
             <table className="data-table">
               <thead>
                 <tr>
@@ -215,18 +216,7 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                               <div className="chain-name" style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                                 <span>{manifest.name}</span>
                                 {item.market?.priceUsd != null && (
-                                  <span
-                                    className="mono"
-                                    style={{
-                                      fontSize: 11.5,
-                                      fontWeight: 500,
-                                      color: 'var(--text-secondary)',
-                                      background: 'var(--bg-canvas)',
-                                      border: '1px solid var(--border-light)',
-                                      borderRadius: 5,
-                                      padding: '1px 6px',
-                                    }}
-                                  >
+                                  <span className="price-pill mono">
                                     {formatUsd(item.market.priceUsd)}
                                     {item.market.priceChange24hPct != null && (
                                       <span
@@ -299,6 +289,115 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Native Mobile Card List */}
+          <div className="mobile-only mobile-chain-list">
+            {loading && chains.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+                Loading live network telemetry…
+              </div>
+            ) : filtered.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+                No matching networks.
+              </div>
+            ) : (
+              filtered.map((item, idx) => {
+                const { manifest } = item;
+                const maxTps = peakMode === 'sustained' ? item.maxTpsSustained : item.maxTpsBurst;
+                const isDag = manifest.architecture === 'DAG';
+                return (
+                  <button
+                    key={manifest.slug}
+                    type="button"
+                    className="mobile-chain-card"
+                    onClick={() => onNavigate(`/chain/${manifest.slug}`)}
+                  >
+                    <div className="mobile-chain-top">
+                      <div className="chain-cell">
+                        <span className="mono" style={{ color: 'var(--text-caption)', fontSize: 12, width: 16 }}>
+                          {idx + 1}
+                        </span>
+                        {manifest.logoUrl ? (
+                          <img
+                            src={manifest.logoUrl}
+                            alt={manifest.name}
+                            width={34}
+                            height={34}
+                            className="chain-avatar-img"
+                          />
+                        ) : (
+                          <span
+                            className="chain-avatar"
+                            style={{ background: manifest.accentColor ?? '#2c2a2a' }}
+                          >
+                            {manifest.symbol.slice(0, 2)}
+                          </span>
+                        )}
+                        <div style={{ textAlign: 'left' }}>
+                          <div className="chain-name">{manifest.name}</div>
+                          <div className="chain-meta">
+                            <span>{manifest.category}</span>
+                            <span>·</span>
+                            <span>{manifest.network}</span>
+                            {isDag && <span className="badge badge-dag">DAG</span>}
+                            {!item.live && <span className="badge badge-stale">Stale</span>}
+                          </div>
+                        </div>
+                      </div>
+                      {item.market?.priceUsd != null && (
+                        <span className="price-pill mono">
+                          {formatUsd(item.market.priceUsd)}
+                          {item.market.priceChange24hPct != null && (
+                            <span
+                              style={{
+                                marginLeft: 4,
+                                color: item.market.priceChange24hPct >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                              }}
+                            >
+                              {formatPct(item.market.priceChange24hPct)}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mobile-chain-stats">
+                      <div className="mobile-stat">
+                        <span className="mobile-stat-label">Real-Time TPS</span>
+                        <span className="mobile-stat-val">{formatTps(item.realtimeTps)} tx/s</span>
+                        <span className="mobile-stat-sub">
+                          {isDag && item.opsPerBlock != null ? `${item.opsPerBlock.toFixed(1)} ops/blk` : formatAgo(item.lastUpdated)}
+                        </span>
+                      </div>
+                      <div className="mobile-stat">
+                        <span className="mobile-stat-label">Max TPS</span>
+                        <span className="mobile-stat-val">{formatTps(maxTps)} tx/s</span>
+                        <span className="mobile-stat-sub">
+                          {manifest.theoreticalTps != null
+                            ? `cap ${formatTps(manifest.theoreticalTps)}`
+                            : (manifest.theoreticalTpsLabel ?? 'Uncapped')}
+                        </span>
+                      </div>
+                      <div className="mobile-stat">
+                        <span className="mobile-stat-label">Finality</span>
+                        <span className="mobile-stat-val">{manifest.finalityLabel}</span>
+                        <span className="mobile-stat-sub">
+                          {item.settlementP50Ms != null ? `P50 ${formatMs(item.settlementP50Ms)}` : '—'}
+                        </span>
+                      </div>
+                      <div className="mobile-stat">
+                        <span className="mobile-stat-label">Total Txns</span>
+                        <span className="mobile-stat-val">{formatCount(item.totalTransactions)}</span>
+                        <span className="mobile-stat-sub">
+                          {item.totalBlocks != null ? `${formatCount(item.totalBlocks)} blks` : 'all-time'}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 
