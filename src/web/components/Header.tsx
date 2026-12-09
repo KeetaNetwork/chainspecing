@@ -8,7 +8,7 @@ interface HeaderProps {
 const NAV_ITEMS = [
   { path: '/', label: 'Leaderboard' },
   { path: '/compare', label: 'Compare' },
-  { path: '/submit', label: 'Submit Chain (Free)' },
+  { path: '/submit', label: 'Submit Chain' },
   { path: '/terms', label: 'Terms' },
 ];
 
@@ -23,7 +23,7 @@ export function Header({ currentPath, onNavigate }: HeaderProps) {
       <div className="container site-header-inner">
         <a href="/" className="brand" onClick={(e) => handleClick(e, '/')}>
           <span>chainspecing.xyz</span>
-          <span className="brand-tag">FREE · SLH-DSA-128s</span>
+          <span className="brand-tag">SLH-DSA-128s</span>
         </a>
 
         <nav className="nav-links" aria-label="Main navigation">

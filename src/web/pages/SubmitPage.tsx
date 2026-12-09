@@ -1,85 +1,202 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { DisclaimerBanner } from '../components/DisclaimerBanner';
 
 interface SubmitPageProps {
   onNavigate: (path: string) => void;
 }
 
+const STEP1_CMD = `git clone https://github.com/KeetaNetwork/chainspecing.git
+cd chainspecing && pnpm install
+pnpm cli keygen --alg SLH-DSA-SHA2-128s --id mychain-2026-01`;
+
+const STEP2_MANIFEST = `{
+  "slug": "your-chain",
+  "name": "Your Chain",
+  "symbol": "TKN",
+  "network": "mainnet",
+  "category": "L1",
+  "architecture": "Linear",
+  "ingestionMode": "pqc-push",
+  "listingStatus": "active",
+  "termsAcceptedVersion": "2026-12-09",
+  "theoreticalTps": 10000,
+  "finalityLabel": "2s",
+  "publisherKeys": [
+    {
+      "id": "mychain-2026-01",
+      "alg": "SLH-DSA-SHA2-128s",
+      "publicKeyBase64Url": "<32-byte key from Step 1>",
+      "status": "active",
+      "addedAt": "2026-12-09"
+    }
+  ]
+}`;
+
+const STEP2_CMD = `pnpm validate:chains   # Validate manifest & 32-byte SLH-DSA-128s key`;
+
+const STEP3_CMD = `CHAINSPECING_SECRET_KEY="<your-64-byte-secret-key>" \\
+pnpm cli publish \\
+  --url https://chainspecing.xyz \\
+  --slug your-chain \\
+  --key-id mychain-2026-01 \\
+  --tps 412.5 \\
+  --tx-window 24750`;
+
+function CopyCodeBlock({ code, label }: { code: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(code).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    });
+  };
+
+  return (
+    <div className="code-wrap">
+      <div className="code-bar">
+        <span className="code-bar-label">{label ?? 'Terminal'}</span>
+        <button type="button" className="code-copy-btn" onClick={handleCopy}>
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <pre className="code-block code-block-attached">{code}</pre>
+    </div>
+  );
+}
+
 export function SubmitPage({ onNavigate }: SubmitPageProps) {
   return (
     <>
-      <section className="hero-band" style={{ paddingBottom: 64 }}>
+      <section className="hero-band">
         <div className="container">
-          <p className="hero-eyebrow">FREE FOREVER · POST-QUANTUM AUTHENTICATED</p>
-          <h1 className="hero-title">List Your Network for $0</h1>
-          <p className="hero-subtitle">
-            No sales calls, no annual listing fees. Submit a public GitHub PR with your{' '}
-            <span className="mono" style={{ color: '#fff' }}>SLH-DSA-128s</span> public key, and once merged,
-            push live stats directly to your network&apos;s endpoint.
-          </p>
+          <div className="hero-top">
+            <div>
+              <p className="hero-eyebrow">OPEN REGISTRY · POST-QUANTUM AUTHENTICATED</p>
+              <h1 className="hero-title">List Your Network</h1>
+              <p className="hero-subtitle">
+                No sales calls and no annual listing fees. Register your network metadata and{' '}
+                <span className="mono" style={{ color: '#fff' }}>SLH-DSA-128s</span> public key via GitHub PR, then
+                push signed stats directly to your network&apos;s endpoint.
+              </p>
+            </div>
+            <div className="toolbar">
+              <a
+                href="https://github.com/KeetaNetwork/chainspecing"
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-primary"
+              >
+                Open GitHub Repo ↗
+              </a>
+            </div>
+          </div>
+
+          <div className="hero-kpis">
+            <div className="hero-kpi">
+              <div className="hero-kpi-label">Listing Fee</div>
+              <div className="hero-kpi-value" style={{ color: 'var(--accent-coral)' }}>$0</div>
+              <div className="hero-kpi-sub">MIT open-source registry</div>
+            </div>
+            <div className="hero-kpi">
+              <div className="hero-kpi-label">Required PQC</div>
+              <div className="hero-kpi-value">SLH-DSA-128s</div>
+              <div className="hero-kpi-sub">NIST FIPS 205 · 32-byte key</div>
+            </div>
+            <div className="hero-kpi">
+              <div className="hero-kpi-label">Publish Throttle</div>
+              <div className="hero-kpi-value">1 / 30s</div>
+              <div className="hero-kpi-sub">strictly scoped to your slug</div>
+            </div>
+            <div className="hero-kpi">
+              <div className="hero-kpi-label">Onboarding</div>
+              <div className="hero-kpi-value">GitHub PR</div>
+              <div className="hero-kpi-sub">auto-deploys on merge</div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <main className="container main-overlap" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <main className="container main-overlap">
         <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Step 1 — Generate an SLH-DSA-128s Keypair (NIST FIPS 205)</h2>
-            <span className="badge badge-pqc">32-byte pubkey · PQC required</span>
-          </div>
-          <div className="card-body">
-            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Clone the repo and generate a stateless hash-based post-quantum keypair locally. Keep the 64-byte secret key
-              in your secret manager; only the 32-byte public key goes in Git.
-            </p>
-            <pre className="code-block">{`git clone https://github.com/KeetaNetwork/chainspecing.git
-cd chainspecing && pnpm install
-pnpm cli keygen --alg SLH-DSA-SHA2-128s --id mychain-2026-01`}</pre>
-          </div>
-        </div>
+          <div className="step-list">
+            <section className="step-row">
+              <div className="step-gutter">
+                <span className="step-num">01</span>
+              </div>
+              <div className="step-content">
+                <div className="step-head">
+                  <h2 className="step-title">Generate an SLH-DSA-128s keypair</h2>
+                  <span className="badge badge-pqc">NIST FIPS 205</span>
+                </div>
+                <p className="step-desc">
+                  Generate a stateless hash-based post-quantum keypair locally. Store the 64-byte secret key in your
+                  secret manager—only the 32-byte public key is committed to Git.
+                </p>
+                <CopyCodeBlock code={STEP1_CMD} label="bash" />
+              </div>
+            </section>
 
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Step 2 — Open a Public PR with Your Manifest</h2>
-            <span className="badge">Git as PKI</span>
-          </div>
-          <div className="card-body">
-            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Add <code>chains/&lt;your-slug&gt;/manifest.json</code> (copy from <code>chains/_template/manifest.json</code>),
-              paste your <code>publicKeyBase64Url</code>, and accept the{' '}
-              <a
-                href="/terms"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('/terms');
-                }}
-              >
-                Terms &amp; Listing Policy
-              </a>
-              . CI automatically validates your schema and 32-byte SLH-DSA-128s key. Once merged, your key is authorized to
-              publish <strong>exclusively</strong> to <code>/api/v1/ingest/&lt;your-slug&gt;</code>.
-            </p>
-            <pre className="code-block">{`pnpm validate:chains   # Verify manifest + SLH-DSA-128s key before opening PR`}</pre>
-          </div>
-        </div>
+            <section className="step-row">
+              <div className="step-gutter">
+                <span className="step-num">02</span>
+              </div>
+              <div className="step-content">
+                <div className="step-head">
+                  <h2 className="step-title">Open a pull request with your manifest</h2>
+                  <span className="badge">Git as PKI</span>
+                </div>
+                <p className="step-desc">
+                  Copy <code className="inline-code">chains/_template/manifest.json</code> to{' '}
+                  <code className="inline-code">chains/&lt;your-slug&gt;/manifest.json</code>, add your{' '}
+                  <code className="inline-code">publicKeyBase64Url</code>, and confirm acceptance of the{' '}
+                  <a
+                    href="/terms"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/terms');
+                    }}
+                  >
+                    Terms &amp; Listing Policy
+                  </a>
+                  . Once merged, your key can publish <strong>exclusively</strong> to{' '}
+                  <code className="inline-code">/api/v1/ingest/&lt;your-slug&gt;</code>.
+                </p>
+                <div className="grid-2" style={{ marginTop: 12, alignItems: 'start' }}>
+                  <CopyCodeBlock code={STEP2_MANIFEST} label="chains/<your-slug>/manifest.json" />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <CopyCodeBlock code={STEP2_CMD} label="validate locally" />
+                    <div className="dag-metric-box" style={{ background: '#fafafa' }}>
+                      <div className="dag-metric-label">PR Requirements</div>
+                      <ul className="step-checklist">
+                        <li>Slug matches folder name under <code className="inline-code">chains/</code></li>
+                        <li>Valid 32-byte base64url <code className="inline-code">SLH-DSA-128s</code> public key</li>
+                        <li>No edits to other networks&apos; manifests or keys</li>
+                        <li><code className="inline-code">/terms</code> checkbox confirmed in PR description</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
 
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Step 3 — Push Signed Stats to Your Network Endpoint</h2>
-            <span className="badge badge-live">POST /api/v1/ingest/:slug</span>
-          </div>
-          <div className="card-body">
-            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Run a lightweight cron (every 30–60s; throttled to <strong>1 push per 30 seconds</strong> per network)
-              from your own infrastructure using our CLI or <code>signIngestPayload()</code> helper. Signatures are
-              verified in ~2ms at the Cloudflare edge.
-            </p>
-            <pre className="code-block">{`CHAINSPECING_SECRET_KEY="<your-64-byte-b64url-secret-key>" \\
-pnpm cli publish \\
-  --url https://chainspecing.xyz \\
-  --slug your-chain-slug \\
-  --key-id mychain-2026-01 \\
-  --tps 412.5 \\
-  --tx-window 24750`}</pre>
+            <section className="step-row">
+              <div className="step-gutter">
+                <span className="step-num">03</span>
+              </div>
+              <div className="step-content">
+                <div className="step-head">
+                  <h2 className="step-title">Push signed metrics to your endpoint</h2>
+                  <span className="badge badge-live">POST /api/v1/ingest/:slug</span>
+                </div>
+                <p className="step-desc">
+                  Run a lightweight cron from your own infrastructure using our CLI or{' '}
+                  <code className="inline-code">signIngestPayload()</code> helper. Updates are verified in ~2ms at the
+                  Cloudflare edge and throttled to <strong>1 push every 30 seconds</strong> per network.
+                </p>
+                <CopyCodeBlock code={STEP3_CMD} label="bash" />
+              </div>
+            </section>
           </div>
         </div>
 

@@ -72,7 +72,7 @@ export function App() {
       <footer className="site-footer">
         <div className="container site-footer-inner">
           <div>
-            <strong style={{ color: 'var(--text-primary)' }}>chainspecing.xyz</strong> · Free &amp; open-source blockchain
+            <strong style={{ color: 'var(--text-primary)' }}>chainspecing.xyz</strong> · Open-source (MIT) blockchain
             performance tracker. All stats are self-reported and not represented as accurate.
           </div>
           <div style={{ display: 'flex', gap: 16 }}>
