@@ -13,5 +13,6 @@
 - [ ] Did not modify any other network's manifest or keys.
 
 ### Self-Reported Stats & Terms Acceptance (Required)
+- [ ] I confirm that our team will report truthful, accurate, and non-misleading network statistics calculated in accordance with our declared `reportingMethodology`.
 - [ ] I understand that all published statistics on `chainspecing.xyz` are **self-reported** and labeled as such, and that `chainspecing.xyz` makes no representation that any published stats are accurate.
 - [ ] I agree to the `chainspecing.xyz` [Terms & Listing Policy](https://chainspecing.xyz/terms), including that `chainspecing.xyz` reserves the right to request verifiable proof of any published stats and reserves the right to suspend, revoke publisher keys, or remove any network at any time for any reason without prior notice.
