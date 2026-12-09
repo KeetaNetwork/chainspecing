@@ -77,7 +77,7 @@ Usage:
 
 Options:
   --network main|test|both   Which Keeta network(s) to backfill (default: both)
-  --days <N|all>             Number of days back to walk, or "all" to genesis (default: 30)
+  --days <N>                 Number of days back to walk, capped at 30 (default: 30)
   --page-size <N>            Staples per API page (default: 200)
   --max-pages <N>            Optional safety cap on pages per network (default: unlimited)
   --resume                   Resume from .backfill/checkpoint-<network>.json if present
@@ -328,7 +328,12 @@ function generateSqlForCheckpoint(cp: Checkpoint): string {
   ];
 
   const slug = cp.slug.replace(/'/g, "''");
-  const sortedActiveHours = Object.values(cp.hours).sort((a, b) => a.hourTs - b.hourTs);
+  const retentionCutoffMs = Date.now() - 30 * 86_400_000;
+  const sortedActiveHours = Object.values(cp.hours)
+    .filter((h) => h.hourTs >= retentionCutoffMs)
+    .sort((a, b) => a.hourTs - b.hourTs);
+
+  lines.push(`DELETE FROM samples_hourly WHERE slug = '${slug}' AND hour_ts < ${retentionCutoffMs};`);
 
   // Emit continuous hourly series (filling quiet hours with 0 TPS so 7D/30D charts have unbroken resolution)
   if (sortedActiveHours.length > 0) {
@@ -416,7 +421,7 @@ function generateSqlForCheckpoint(cp: Checkpoint): string {
 
 function clearHistoryKvCache(slug: string, remote: boolean) {
   if (!remote) return;
-  for (const range of ['1h', '24h', '7d', '30d', 'all']) {
+  for (const range of ['1h', '24h', '7d', '30d']) {
     try {
       execFileSync(
         'npx',
@@ -436,7 +441,6 @@ async function main() {
   }
 
   const networkArg = (getFlag('--network') ?? 'both').toLowerCase();
-  const daysArg = (getFlag('--days') ?? '30').toLowerCase();
   const pageSize = Math.max(10, Math.min(500, Number(getFlag('--page-size') ?? '200')));
   const maxPagesRaw = getFlag('--max-pages');
   const maxPages = maxPagesRaw ? Number(maxPagesRaw) : null;
@@ -449,11 +453,13 @@ async function main() {
   const networks: Array<'main' | 'test'> =
     networkArg === 'main' ? ['main'] : networkArg === 'test' ? ['test'] : ['main', 'test'];
 
-  const cutoffMs = daysArg === 'all' ? null : Date.now() - Number(daysArg) * 86_400_000;
-  if (!fromCheckpoint && daysArg !== 'all' && (!Number.isFinite(cutoffMs) || Number(daysArg) <= 0)) {
-    console.error(`Invalid --days value: "${daysArg}". Use a positive number or "all".`);
+  const daysNum = Number(getFlag('--days') ?? '30');
+  if (!fromCheckpoint && (!Number.isFinite(daysNum) || daysNum <= 0)) {
+    console.error(`Invalid --days value: "${daysNum}". Use a positive number up to 30.`);
     process.exit(1);
   }
+  const cappedDays = Math.min(30, daysNum);
+  const cutoffMs = Date.now() - cappedDays * 86_400_000;
 
   fs.mkdirSync(BACKFILL_DIR, { recursive: true });
 

@@ -12,7 +12,7 @@ interface ChainDetailPageProps {
 
 export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPageProps) {
   const chain = chains.find((c) => c.manifest.slug === slug);
-  const [range, setRange] = useState<'1h' | '24h' | '7d' | '30d' | 'all'>('1h');
+  const [range, setRange] = useState<'1h' | '24h' | '7d' | '30d'>('1h');
   const [hoveredTs, setHoveredTs] = useState<number | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [proof, setProof] = useState<ChainProofRecord | null>(null);
@@ -313,7 +313,7 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
             </div>
           </div>
           <div className="pill-group">
-            {(['1h', '24h', '7d', '30d', 'all'] as const).map((r) => (
+            {(['1h', '24h', '7d', '30d'] as const).map((r) => (
               <button
                 key={r}
                 type="button"

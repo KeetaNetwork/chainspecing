@@ -60,12 +60,13 @@ Open `http://127.0.0.1:8787` — Keeta Mainnet & Testnet poll live immediately o
 
 ## Backfilling Historical Keeta Data (Mainnet & Testnet)
 
-Walk Keeta's representative ledger history (`/api/node/ledger/history`) backward and import hourly + 48h minute buckets into Cloudflare D1:
+Walk Keeta's representative ledger history (`/api/node/ledger/history`) backward and import up to 30 days of hourly chart buckets + 48h minute buckets into Cloudflare D1 (chart data is auto-pruned at 30 days while all-time top stats remain in `chain_state`):
 
 ```bash
 # Backfill last 30 days for both Mainnet & Testnet and import into remote D1:
 pnpm backfill:keeta --network both --days 30 --execute --remote
 
-# Backfill all history back to genesis (resumable with --resume):
-pnpm backfill:keeta --network both --days all --execute --remote
+# Resume an interrupted run, or flush an existing checkpoint to D1:
+pnpm backfill:keeta --network test --days 30 --resume --execute --remote
+pnpm backfill:keeta --network main --from-checkpoint --execute --remote
 ```

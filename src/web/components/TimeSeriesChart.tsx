@@ -13,7 +13,7 @@ export interface ChartDataPoint {
 interface TimeSeriesChartProps {
   title: string;
   unit: string;
-  range: '1h' | '24h' | '7d' | '30d' | 'all';
+  range: '1h' | '24h' | '7d' | '30d';
   points: ChartDataPoint[];
   color?: string;
   formatValue?: (v: number) => string;

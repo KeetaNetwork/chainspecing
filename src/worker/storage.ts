@@ -393,11 +393,15 @@ export async function pollAllKeetaNetworks(env: Env): Promise<void> {
     });
   }
 
-  // Prune old raw samples (>48h) and expired nonces
-  const cutoffRaw = Date.now() - 48 * 3_600_000;
+  // Prune old raw samples (>48h), hourly chart data (>30d), and expired nonces.
+  // All-time top stats & high-water marks live in chain_state and are never pruned.
+  const nowPrune = Date.now();
+  const cutoffRaw = nowPrune - 48 * 3_600_000;
+  const cutoffHourly = nowPrune - 30 * 86_400_000;
   await env.DB.batch([
     env.DB.prepare('DELETE FROM samples_raw WHERE ts < ?').bind(cutoffRaw),
-    env.DB.prepare('DELETE FROM used_nonces WHERE expires_at < ?').bind(Date.now()),
+    env.DB.prepare('DELETE FROM samples_hourly WHERE hour_ts < ?').bind(cutoffHourly),
+    env.DB.prepare('DELETE FROM used_nonces WHERE expires_at < ?').bind(nowPrune),
   ]);
 
   // Pre-warm global KV snapshot so web visitors read from edge/KV with 0 D1 reads
@@ -535,7 +539,7 @@ async function buildChainSummariesFromDb(env: Env): Promise<ChainSummary[]> {
 }
 
 export async function getChainHistory(env: Env, slug: string, range: string): Promise<HistoryPoint[]> {
-  const safeRange = ['1h', '24h', '7d', '30d', 'all'].includes(range) ? range : '24h';
+  const safeRange = ['1h', '24h', '7d', '30d'].includes(range) ? range : '24h';
   const cacheKey = `history:v1:${slug}:${safeRange}`;
   const kvTtlSec = safeRange === '1h' || safeRange === '24h' ? 60 : 900;
 
@@ -577,11 +581,10 @@ export async function getChainHistory(env: Env, slug: string, range: string): Pr
       finalityMs: r.finality_ms,
     }));
   } else {
-    const since =
-      safeRange === 'all' ? 0 : now - (safeRange === '30d' ? 30 : 7) * 86_400_000;
+    const since = now - (safeRange === '30d' ? 30 : 7) * 86_400_000;
     const rows = await env.DB.prepare(
       `SELECT hour_ts, avg_tps, max_tps, avg_bps, avg_ops_per_block, tx_count, avg_block_time_ms, avg_finality_ms
-       FROM samples_hourly WHERE slug = ? AND hour_ts >= ? ORDER BY hour_ts ASC LIMIT 4000`,
+       FROM samples_hourly WHERE slug = ? AND hour_ts >= ? ORDER BY hour_ts ASC LIMIT 744`,
     )
       .bind(slug, since)
       .all<{
