@@ -43,6 +43,8 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
     0,
   );
   const combinedLiveTps = chains.reduce((acc, c) => acc + c.realtimeTps, 0);
+  const mainnetCount = chains.filter((c) => c.manifest.network === 'mainnet').length;
+  const testnetCount = chains.filter((c) => c.manifest.network === 'testnet').length;
 
   return (
     <>
@@ -59,6 +61,9 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
             <div className="hero-kpi">
               <div className="hero-kpi-label">Tracked Networks</div>
               <div className="hero-kpi-value">{chains.length}</div>
+              <div className="hero-kpi-sub">
+                {mainnetCount} mainnet · {testnetCount} testnet
+              </div>
             </div>
             <div className="hero-kpi">
               <div className="hero-kpi-label">Combined Live TPS</div>
