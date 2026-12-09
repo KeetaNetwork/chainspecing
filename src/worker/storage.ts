@@ -53,7 +53,7 @@ interface ChainStateRow {
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
 export const INGEST_THROTTLE_MS = 30_000;
-const SNAPSHOT_KV_KEY = 'snapshot:chains:v3';
+const SNAPSHOT_KV_KEY = 'snapshot:chains:v4';
 const SNAPSHOT_KV_TTL_SEC = 120;
 const SNAPSHOT_MEM_TTL_MS = 30_000;
 

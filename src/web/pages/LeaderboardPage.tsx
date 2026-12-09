@@ -25,7 +25,11 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
       .filter((c) => (!q ? true : c.manifest.name.toLowerCase().includes(q) || c.manifest.slug.includes(q)))
       .sort((a, b) => {
         if (sortBy === 'realtimeTps') return b.realtimeTps - a.realtimeTps;
-        if (sortBy === 'theoreticalTps') return b.manifest.theoreticalTps - a.manifest.theoreticalTps;
+        if (sortBy === 'theoreticalTps') {
+          const aCap = a.manifest.theoreticalTps ?? Number.POSITIVE_INFINITY;
+          const bCap = b.manifest.theoreticalTps ?? Number.POSITIVE_INFINITY;
+          return bCap - aCap;
+        }
         if (sortBy === 'totalTransactions') return b.totalTransactions - a.totalTransactions;
         const aMax = peakMode === 'sustained' ? a.maxTpsSustained : a.maxTpsBurst;
         const bMax = peakMode === 'sustained' ? b.maxTpsSustained : b.maxTpsBurst;
@@ -257,11 +261,13 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                           <div className="cell-primary" style={{ color: 'var(--text-primary)' }}>
                             {formatTps(maxTps)} tx/s
                           </div>
-                          <div className="cell-sub">all-time peak</div>
                         </td>
                         <td className="right">
-                          <div className="cell-primary">{formatTps(manifest.theoreticalTps)} tx/s</div>
-                          <div className="cell-sub">design cap</div>
+                          <div className="cell-primary">
+                            {manifest.theoreticalTps != null
+                              ? `${formatTps(manifest.theoreticalTps)} tx/s`
+                              : (manifest.theoreticalTpsLabel ?? 'Uncapped')}
+                          </div>
                         </td>
                         <td className="right">
                           <div className="cell-primary">{manifest.finalityLabel}</div>

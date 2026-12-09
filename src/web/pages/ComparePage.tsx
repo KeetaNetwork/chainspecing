@@ -101,7 +101,9 @@ export function ComparePage({ chains, onNavigate }: ComparePageProps) {
                   <td>Theoretical TPS</td>
                   {activeChains.map((c) => (
                     <td key={c.manifest.slug} className="right mono">
-                      {formatTps(c.manifest.theoreticalTps)} tx/s
+                      {c.manifest.theoreticalTps != null
+                        ? `${formatTps(c.manifest.theoreticalTps)} tx/s`
+                        : (c.manifest.theoreticalTpsLabel ?? 'Uncapped')}
                     </td>
                   ))}
                 </tr>

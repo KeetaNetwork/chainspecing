@@ -52,8 +52,8 @@ export function loadAndValidateManifests(): { manifests: ChainManifest[]; errors
     if (!raw.termsAcceptedVersion) {
       errors.push(`${dirName}: termsAcceptedVersion is required (confirming acceptance of /terms)`);
     }
-    if (typeof raw.theoreticalTps !== 'number' || raw.theoreticalTps <= 0) {
-      errors.push(`${dirName}: theoreticalTps must be a positive number`);
+    if (raw.theoreticalTps !== null && (typeof raw.theoreticalTps !== 'number' || raw.theoreticalTps <= 0)) {
+      errors.push(`${dirName}: theoreticalTps must be a positive number or null (for uncapped networks)`);
     }
     if (!Array.isArray(raw.publisherKeys)) {
       errors.push(`${dirName}: publisherKeys must be an array`);

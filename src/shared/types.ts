@@ -35,7 +35,8 @@ export interface ChainManifest {
   termsAcceptedVersion: string;
   launchedAt?: string;
   consensus: string;
-  theoreticalTps: number;
+  theoreticalTps: number | null;
+  theoreticalTpsLabel?: string;
   finalityLabel: string;
   description: string;
   explorerUrl: string;

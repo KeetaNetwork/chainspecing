@@ -304,9 +304,15 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
 
                 <div className="dag-metric-box">
                   <div className="dag-metric-label">Theoretical Capacity</div>
-                  <div className="dag-metric-val">{formatTps(manifest.theoreticalTps)} tx/s</div>
+                  <div className="dag-metric-val">
+                    {manifest.theoreticalTps != null
+                      ? `${formatTps(manifest.theoreticalTps)} tx/s`
+                      : (manifest.theoreticalTpsLabel ?? 'Uncapped')}
+                  </div>
                   <div className="dag-metric-note">
-                    Peak reached {((chain.maxTpsSustained / manifest.theoreticalTps) * 100).toFixed(2)}% of design cap
+                    {manifest.theoreticalTps != null
+                      ? `Peak reached ${((chain.maxTpsSustained / manifest.theoreticalTps) * 100).toFixed(2)}% of design cap`
+                      : 'Horizontally scalable DAG · no fixed protocol TPS cap'}
                   </div>
                 </div>
               </div>
