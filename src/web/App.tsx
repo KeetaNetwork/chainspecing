@@ -97,7 +97,7 @@ export function App() {
             <a href="/api/v1/chains" target="_blank" rel="noreferrer">
               JSON API
             </a>
-            <a href="https://github.com/KeetaNetwork/chianspecing" target="_blank" rel="noreferrer">
+            <a href="https://github.com/KeetaNetwork/chainspecing" target="_blank" rel="noreferrer">
               GitHub ↗
             </a>
           </div>

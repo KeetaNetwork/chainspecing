@@ -31,8 +31,8 @@ export function SubmitPage({ onNavigate }: SubmitPageProps) {
               Clone the repo and generate a stateless hash-based post-quantum keypair locally. Keep the 64-byte secret key
               in your secret manager; only the 32-byte public key goes in Git.
             </p>
-            <pre className="code-block">{`git clone https://github.com/KeetaNetwork/chianspecing.git
-cd chianspecing && pnpm install
+            <pre className="code-block">{`git clone https://github.com/KeetaNetwork/chainspecing.git
+cd chainspecing && pnpm install
 pnpm cli keygen --alg SLH-DSA-SHA2-128s --id mychain-2026-01`}</pre>
           </div>
         </div>

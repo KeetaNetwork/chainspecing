@@ -17,7 +17,7 @@
   "explorerUrl": "https://explorer.keeta.com",
   "websiteUrl": "https://keeta.com",
   "docsUrl": "https://docs.keeta.com",
-  "collectorRepoUrl": "https://github.com/KeetaNetwork/chianspecing",
+  "collectorRepoUrl": "https://github.com/KeetaNetwork/chainspecing",
   "accentColor": "#ff886d",
   "methodologyNotes": "Polled live via @keetanetwork/keetanet-client across all mainnet representatives (GET /node/stats). Tracks parallel operations/sec (TPS), parallel account blocks/sec (BPS), ops/block density, settlement latency histogram (P50/P95/mean), and multi-representative DAG skew.",
   "historicalBaseline": {

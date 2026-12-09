@@ -17,7 +17,7 @@
   "explorerUrl": "https://explorer.test.keeta.com",
   "websiteUrl": "https://keeta.com",
   "docsUrl": "https://docs.keeta.com",
-  "collectorRepoUrl": "https://github.com/KeetaNetwork/chianspecing",
+  "collectorRepoUrl": "https://github.com/KeetaNetwork/chainspecing",
   "accentColor": "#5b7ad2",
   "methodologyNotes": "Polled live via @keetanetwork/keetanet-client across testnet representatives (GET /node/stats). Historical 11.12M (100-block) and 11.21M (1-block) stress-test peaks are archived and reset-protected.",
   "historicalBaseline": {
