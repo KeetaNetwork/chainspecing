@@ -497,7 +497,7 @@ export async function getChainHistory(env: Env, slug: string, range: string): Pr
     const since = now - (range === '1h' ? 3_600_000 : 86_400_000);
     const rows = await env.DB.prepare(
       `SELECT ts, tps, bps, ops_per_block, tx_count_window, block_time_ms, finality_ms
-       FROM samples_raw WHERE slug = ? AND ts >= ? ORDER BY ts ASC LIMIT 720`,
+       FROM samples_raw WHERE slug = ? AND ts >= ? ORDER BY ts ASC LIMIT 1440`,
     )
       .bind(slug, since)
       .all<{
@@ -521,11 +521,11 @@ export async function getChainHistory(env: Env, slug: string, range: string): Pr
     }));
   }
 
-  const days = range === '30d' ? 30 : 7;
-  const since = now - days * 86_400_000;
+  const since =
+    range === 'all' ? 0 : now - (range === '30d' ? 30 : 7) * 86_400_000;
   const rows = await env.DB.prepare(
     `SELECT hour_ts, avg_tps, max_tps, avg_bps, avg_ops_per_block, tx_count, avg_block_time_ms, avg_finality_ms
-     FROM samples_hourly WHERE slug = ? AND hour_ts >= ? ORDER BY hour_ts ASC`,
+     FROM samples_hourly WHERE slug = ? AND hour_ts >= ? ORDER BY hour_ts ASC LIMIT 4000`,
   )
     .bind(slug, since)
     .all<{

@@ -12,7 +12,8 @@ interface ChainDetailPageProps {
 
 export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPageProps) {
   const chain = chains.find((c) => c.manifest.slug === slug);
-  const [range, setRange] = useState<'1h' | '24h' | '7d' | '30d'>('1h');
+  const [range, setRange] = useState<'1h' | '24h' | '7d' | '30d' | 'all'>('1h');
+  const [hoveredTs, setHoveredTs] = useState<number | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [proof, setProof] = useState<ChainProofRecord | null>(null);
 
@@ -303,16 +304,24 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
           </div>
         )}
 
-        {/* Time-series charts (explorer.keeta.com /status style) */}
+        {/* Time-series charts (explorer.keeta.com /status style with synced hover crosshair) */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <h2 className="card-title" style={{ fontSize: 16 }}>Historical Throughput</h2>
+          <div>
+            <h2 className="card-title" style={{ fontSize: 16 }}>Historical Throughput</h2>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+              Hover or drag across any chart to inspect exact point-in-time metrics (synced across charts).
+            </div>
+          </div>
           <div className="pill-group">
-            {(['1h', '24h', '7d', '30d'] as const).map((r) => (
+            {(['1h', '24h', '7d', '30d', 'all'] as const).map((r) => (
               <button
                 key={r}
                 type="button"
                 className={`pill-btn${range === r ? ' active' : ''}`}
-                onClick={() => setRange(r)}
+                onClick={() => {
+                  setHoveredTs(null);
+                  setRange(r);
+                }}
               >
                 {r.toUpperCase()}
               </button>
@@ -324,19 +333,56 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
           <TimeSeriesChart
             title="Transactions / sec (TPS)"
             unit="tx/s"
+            range={range}
             color="#ff886d"
-            points={history.map((p) => ({ ts: p.ts, value: p.tps }))}
+            hoveredTs={hoveredTs}
+            onHoverTs={setHoveredTs}
+            points={history.map((p) => ({
+              ts: p.ts,
+              value: p.tps,
+              txCount: p.txCount,
+              maxTps: p.maxTps,
+              opsPerBlock: p.opsPerBlock,
+              latencyMs: p.finalityMs ?? p.blockTimeMs,
+            }))}
           />
           <TimeSeriesChart
             title={isDag ? 'Parallel Blocks / sec (BPS)' : 'Block Time (ms)'}
             unit={isDag ? 'blk/s' : 'ms'}
+            range={range}
             color="#3465da"
+            hoveredTs={hoveredTs}
+            onHoverTs={setHoveredTs}
+            formatValue={isDag ? formatTps : (v) => `${Math.round(v)}`}
             points={history.map((p) => ({
               ts: p.ts,
               value: isDag ? (p.bps ?? 0) : (p.blockTimeMs ?? 0),
+              txCount: p.txCount,
+              opsPerBlock: p.opsPerBlock,
+              latencyMs: p.finalityMs ?? p.blockTimeMs,
             }))}
           />
         </div>
+
+        {isDag && history.some((p) => (p.finalityMs ?? p.blockTimeMs) != null) && (
+          <TimeSeriesChart
+            title="Settlement Latency"
+            unit="ms"
+            range={range}
+            color="#2c2a2a"
+            hoveredTs={hoveredTs}
+            onHoverTs={setHoveredTs}
+            formatValue={(v) => `${Math.round(v)}`}
+            points={history
+              .filter((p) => (p.finalityMs ?? p.blockTimeMs) != null)
+              .map((p) => ({
+                ts: p.ts,
+                value: (p.finalityMs ?? p.blockTimeMs)!,
+                txCount: p.txCount,
+                opsPerBlock: p.opsPerBlock,
+              }))}
+          />
+        )}
 
         {/* Methodology, Provenance & Archived Baseline */}
         <div className="grid-2">

@@ -707,6 +707,56 @@ pre.code-block-attached {
   line-height: 1.75;
 }
 
+/* Interactive chart tooltip */
+.chart-stage {
+  position: relative;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 8px;
+  pointer-events: none;
+  z-index: 10;
+  background: rgba(44, 42, 42, 0.96);
+  color: #ffffff;
+  border: 1px solid #444242;
+  border-radius: 8px;
+  padding: 8px 11px;
+  min-width: 156px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+.chart-tooltip-time {
+  color: #b8b6b6;
+  font-size: 10.5px;
+  margin-bottom: 3px;
+}
+
+.chart-tooltip-val {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.chart-tooltip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.chart-tooltip-meta {
+  color: #d4d2d2;
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--border-light);
