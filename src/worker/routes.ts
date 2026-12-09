@@ -20,7 +20,7 @@ import {
 } from './storage';
 
 // Free, unlimited Cloudflare PoP Edge Cache (caches.default): 0 KV reads & 0 D1 reads on HIT
-const EDGE_CACHE_VERSION = 'v2';
+const EDGE_CACHE_VERSION = 'v3';
 
 async function withEdgeCache(
   c: Context<{ Bindings: Env }>,

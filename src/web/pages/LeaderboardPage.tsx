@@ -192,12 +192,22 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                         </td>
                         <td>
                           <div className="chain-cell">
-                            <span
-                              className="chain-avatar"
-                              style={{ background: manifest.accentColor ?? '#2c2a2a' }}
-                            >
-                              {manifest.symbol.slice(0, 2)}
-                            </span>
+                            {manifest.logoUrl ? (
+                              <img
+                                src={manifest.logoUrl}
+                                alt={manifest.name}
+                                width={32}
+                                height={32}
+                                className="chain-avatar-img"
+                              />
+                            ) : (
+                              <span
+                                className="chain-avatar"
+                                style={{ background: manifest.accentColor ?? '#2c2a2a' }}
+                              >
+                                {manifest.symbol.slice(0, 2)}
+                              </span>
+                            )}
                             <div>
                               <div className="chain-name" style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                                 <span>{manifest.name}</span>

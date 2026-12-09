@@ -457,6 +457,18 @@ table.data-table tbody tr:hover {
   flex-shrink: 0;
 }
 
+.chain-avatar-img {
+  border-radius: 8px;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.chain-avatar-img-dark {
+  border: 1px solid #4a4848;
+}
+
 .chain-name {
   font-weight: 600;
   color: var(--text-primary);

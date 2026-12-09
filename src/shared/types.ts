@@ -45,6 +45,7 @@ export interface ChainManifest {
   docsUrl?: string;
   collectorRepoUrl?: string;
   coingeckoId?: string;
+  logoUrl?: string;
   accentColor?: string;
   methodologyNotes: string;
   historicalBaseline?: HistoricalBaseline;

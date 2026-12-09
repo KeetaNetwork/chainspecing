@@ -4,11 +4,29 @@ import * as KeetaNet from '@keetanetwork/keetanet-client';
 import { loadAndValidateManifests } from './validate-chains';
 
 const OUT_PATH = path.resolve(process.cwd(), 'src/generated/registry.ts');
+const CHAINS_DIR = path.resolve(process.cwd(), 'chains');
+const PUBLIC_LOGOS_DIR = path.resolve(process.cwd(), 'src/web/public/logos');
+const LOGO_EXTENSIONS = ['.svg', '.png', '.webp', '.jpg', '.jpeg'];
 
 const { manifests, errors } = loadAndValidateManifests();
 if (errors.length > 0) {
   console.error('Cannot build registry; manifest errors:\n' + errors.map((e) => `  - ${e}`).join('\n'));
   process.exit(1);
+}
+
+// Copy each chain's logo.* into src/web/public/logos/<slug>.<ext> for static edge serving
+fs.mkdirSync(PUBLIC_LOGOS_DIR, { recursive: true });
+for (const manifest of manifests) {
+  const chainDir = path.join(CHAINS_DIR, manifest.slug);
+  for (const ext of LOGO_EXTENSIONS) {
+    const src = path.join(chainDir, `logo${ext}`);
+    if (fs.existsSync(src)) {
+      const destFile = `${manifest.slug}${ext}`;
+      fs.copyFileSync(src, path.join(PUBLIC_LOGOS_DIR, destFile));
+      manifest.logoUrl = `/logos/${destFile}`;
+      break;
+    }
+  }
 }
 
 const keetaSdkEndpoints: Record<'main' | 'test', string[]> = {

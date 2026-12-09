@@ -6,6 +6,7 @@ dist
 .env.*
 !.env.example
 src/generated
+src/web/public/logos
 .backfill
 *.log
 .DS_Store

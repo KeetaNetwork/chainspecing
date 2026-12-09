@@ -84,12 +84,22 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
 
           <div className="hero-top">
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <span
-                className="chain-avatar"
-                style={{ width: 42, height: 42, fontSize: 16, background: manifest.accentColor ?? '#ff886d' }}
-              >
-                {manifest.symbol.slice(0, 2)}
-              </span>
+              {manifest.logoUrl ? (
+                <img
+                  src={manifest.logoUrl}
+                  alt={manifest.name}
+                  width={44}
+                  height={44}
+                  className="chain-avatar-img chain-avatar-img-dark"
+                />
+              ) : (
+                <span
+                  className="chain-avatar"
+                  style={{ width: 42, height: 42, fontSize: 16, background: manifest.accentColor ?? '#ff886d' }}
+                >
+                  {manifest.symbol.slice(0, 2)}
+                </span>
+              )}
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <h1 className="hero-title">{manifest.name}</h1>
