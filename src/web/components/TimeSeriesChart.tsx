@@ -18,6 +18,7 @@ interface TimeSeriesChartProps {
   range: '1h' | '24h' | '7d' | '30d';
   points: ChartDataPoint[];
   color?: string;
+  pillTextColor?: string;
   wide?: boolean;
   scaleMode?: ScaleMode;
   zoomDomain?: [number, number] | null;
@@ -123,6 +124,7 @@ export function TimeSeriesChart({
   range,
   points,
   color = '#ff886d',
+  pillTextColor,
   wide = false,
   scaleMode = 'auto',
   zoomDomain = null,
@@ -397,7 +399,7 @@ export function TimeSeriesChart({
           className="mono"
           style={{
             background: color,
-            color: color === '#ff886d' ? '#2c2a2a' : '#ffffff',
+            color: pillTextColor ?? (color === '#ff886d' ? '#2c2a2a' : '#ffffff'),
             fontWeight: 600,
             fontSize: 12,
             padding: '3px 9px',
@@ -463,10 +465,10 @@ export function TimeSeriesChart({
                       y1={y}
                       x2={padLeft + plotW}
                       y2={y}
-                      stroke={t === 0 ? '#e2e2e2' : '#efefef'}
+                      stroke={t === 0 ? 'var(--chart-axis)' : 'var(--chart-grid)'}
                       strokeDasharray={t === 0 ? undefined : '3 3'}
                     />
-                    <text x={padLeft + plotW + 8} y={y + 3.5} fontSize="10" fill="#8f8e8e" fontFamily="var(--font-mono)">
+                    <text x={padLeft + plotW + 8} y={y + 3.5} fontSize="10" fill="var(--text-caption)" fontFamily="var(--font-mono)">
                       {formatValue(val)}
                     </text>
                   </g>
@@ -499,7 +501,7 @@ export function TimeSeriesChart({
                     y={height - 7}
                     textAnchor={anchor}
                     fontSize="10"
-                    fill="#969595"
+                    fill="var(--text-caption)"
                     fontFamily="var(--font-mono)"
                   >
                     {formatAxisTime(ts, range, spanMs)}
@@ -542,7 +544,7 @@ export function TimeSeriesChart({
                   cy={coords[coords.length - 1].y}
                   r="3.5"
                   fill={color}
-                  stroke="#ffffff"
+                  stroke="var(--bg-surface)"
                   strokeWidth="1.5"
                 />
               )}
@@ -555,7 +557,7 @@ export function TimeSeriesChart({
                     y1={padTop}
                     x2={activeCoord.x}
                     y2={padTop + plotH}
-                    stroke="#2c2a2a"
+                    stroke="var(--text-primary)"
                     strokeOpacity="0.35"
                     strokeDasharray="3 3"
                     strokeWidth="1"
@@ -576,7 +578,7 @@ export function TimeSeriesChart({
                     cy={activeCoord.y}
                     r="4"
                     fill={color}
-                    stroke="#ffffff"
+                    stroke="var(--bg-surface)"
                     strokeWidth="2"
                   />
                 </g>

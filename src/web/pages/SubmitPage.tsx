@@ -178,7 +178,7 @@ export function SubmitPage({ onNavigate }: SubmitPageProps) {
                   <CopyCodeBlock code={STEP2_MANIFEST} label="chains/<your-slug>/manifest.json" />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <CopyCodeBlock code={STEP2_CMD} label="validate locally" />
-                    <div className="dag-metric-box" style={{ background: '#fafafa' }}>
+                    <div className="dag-metric-box">
                       <div className="dag-metric-label">PR Requirements</div>
                       <ul className="step-checklist">
                         <li>Slug matches folder name under <code className="inline-code">chains/</code></li>

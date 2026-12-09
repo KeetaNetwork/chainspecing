@@ -24,7 +24,7 @@ export function TermsPage() {
             <div
               style={{
                 padding: '14px 16px',
-                background: '#fff8f6',
+                background: 'var(--bg-callout)',
                 border: '1px solid rgba(255, 136, 109, 0.45)',
                 borderRadius: 8,
                 color: 'var(--text-primary)',

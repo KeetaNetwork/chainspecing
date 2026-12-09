@@ -414,7 +414,8 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
             title="Settlement Latency"
             unit="ms"
             range={range}
-            color="#2c2a2a"
+            color="var(--chart-latency)"
+            pillTextColor="var(--chart-latency-text)"
             wide
             scaleMode={scaleMode}
             zoomDomain={zoomDomain}
