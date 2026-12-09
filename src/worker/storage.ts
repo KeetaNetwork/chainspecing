@@ -102,18 +102,26 @@ export function applyResetProofCounter(
   prevRaw: number | null,
   prevOffset: number,
   baselineFloor = 0,
-): { raw: number | null; offset: number; effectiveTotal: number } {
+  allowReset = false,
+): { raw: number | null; offset: number; effectiveTotal: number; wasReset: boolean } {
   if (rawValue == null || !Number.isFinite(rawValue)) {
     const effective = Math.max(baselineFloor, (prevRaw ?? 0) + prevOffset);
-    return { raw: prevRaw, offset: prevOffset, effectiveTotal: effective };
+    return { raw: prevRaw, offset: prevOffset, effectiveTotal: effective, wasReset: false };
   }
   let offset = prevOffset;
+  let wasReset = false;
   if (prevRaw != null && rawValue < prevRaw) {
-    // Network counter reset (e.g. testnet wipe): bank prior raw total into offset
-    offset += prevRaw;
+    // Only treat a >50% drop on a testnet as a genuine ledger reset; small dips are representative sync skew.
+    if (allowReset && rawValue < prevRaw * 0.5) {
+      offset += prevRaw;
+      wasReset = true;
+    } else {
+      const effective = Math.max(baselineFloor, prevRaw + prevOffset);
+      return { raw: prevRaw, offset: prevOffset, effectiveTotal: effective, wasReset: false };
+    }
   }
   const effectiveTotal = Math.max(baselineFloor, rawValue + offset);
-  return { raw: rawValue, offset, effectiveTotal };
+  return { raw: rawValue, offset, effectiveTotal, wasReset };
 }
 
 export async function isChainBlocked(env: Env, manifest: ChainManifest): Promise<boolean> {
@@ -167,17 +175,20 @@ export async function recordSample(params: {
   }
 
   const baseline = manifest.historicalBaseline;
+  const allowReset = manifest.network === 'testnet';
   const txCounter = applyResetProofCounter(
     params.rawTotalTx,
     prev?.last_raw_total_tx ?? null,
     prev?.tx_count_offset ?? 0,
     baseline?.totalTransactionsAtCapture ?? 0,
+    allowReset,
   );
   const blockCounter = applyResetProofCounter(
     params.rawBlockCount,
     prev?.last_raw_block_count ?? null,
     prev?.block_count_offset ?? 0,
     0,
+    allowReset,
   );
 
   const prevSustained = Math.max(prev?.max_tps_sustained ?? 0, baseline?.maxTpsSustained ?? 0);
@@ -340,7 +351,15 @@ export async function pollAllKeetaNetworks(env: Env): Promise<void> {
     if (prev && prev.last_raw_total_tx != null && snap.timestamp > prev.last_ts) {
       const dtSec = Math.max(1, (snap.timestamp - prev.last_ts) / 1000);
       windowSeconds = Math.round(dtSec);
-      const dTx = snap.rawTotalTx >= prev.last_raw_total_tx ? snap.rawTotalTx - prev.last_raw_total_tx : snap.rawTotalTx;
+      const isTrueTestnetReset =
+        manifest.network === 'testnet' && snap.rawTotalTx < prev.last_raw_total_tx * 0.5;
+      // Ignore lagging-rep dips (small negative deltas); never attribute a full ledger count as 1-minute TPS
+      const dTx =
+        snap.rawTotalTx >= prev.last_raw_total_tx
+          ? snap.rawTotalTx - prev.last_raw_total_tx
+          : isTrueTestnetReset
+            ? snap.rawTotalTx
+            : 0;
       const dBlocks =
         prev.last_raw_block_count != null && snap.rawTotalBlocks >= prev.last_raw_block_count
           ? snap.rawTotalBlocks - prev.last_raw_block_count

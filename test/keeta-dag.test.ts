@@ -53,14 +53,20 @@ describe('Keeta DAG parallel monitoring', () => {
     expect(snap!.repLatencyMs).toBe(140);
   });
 
-  it('preserves cumulative totals across testnet counter resets', () => {
-    const beforeReset = applyResetProofCounter(969073, 968895, 0, 968895);
+  it('preserves cumulative totals across testnet resets while ignoring lagging-rep dips', () => {
+    const beforeReset = applyResetProofCounter(969073, 968895, 0, 968895, true);
     expect(beforeReset.effectiveTotal).toBe(969073);
-    expect(beforeReset.offset).toBe(0);
 
-    // Testnet resets back to 500 txns
-    const afterReset = applyResetProofCounter(500, 969073, 0, 968895);
+    // Small dip from a lagging representative must NOT trigger a reset or double-count
+    const repDip = applyResetProofCounter(83308565, 83311110, 0, 83308560, false);
+    expect(repDip.offset).toBe(0);
+    expect(repDip.effectiveTotal).toBe(83311110);
+    expect(repDip.wasReset).toBe(false);
+
+    // Genuine testnet wipe (>50% drop) banks prior counter into offset
+    const afterReset = applyResetProofCounter(500, 969073, 0, 968895, true);
     expect(afterReset.offset).toBe(969073);
     expect(afterReset.effectiveTotal).toBe(969573);
+    expect(afterReset.wasReset).toBe(true);
   });
 });
