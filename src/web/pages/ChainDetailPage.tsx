@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { ChainProofRecord, ChainSummary, HistoryPoint } from '../../shared/types';
 import { DisclaimerBanner } from '../components/DisclaimerBanner';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
-import { formatAgo, formatCount, formatMs, formatPct, formatTps, formatUsd } from '../lib/format';
+import { formatCount, formatMs, formatPct, formatTps, formatUsd } from '../lib/format';
 
 interface ChainDetailPageProps {
   slug: string;
@@ -104,10 +104,6 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <h1 className="hero-title">{manifest.name}</h1>
                   <span className="badge badge-dag">{manifest.architecture}</span>
-                  <span className={`badge ${chain.live ? 'badge-live' : 'badge-stale'}`}>
-                    <span className="dot" />
-                    {chain.live ? 'Live' : 'Stale'} · {formatAgo(chain.lastUpdated)}
-                  </span>
                 </div>
                 <p className="hero-subtitle">{manifest.description}</p>
               </div>
