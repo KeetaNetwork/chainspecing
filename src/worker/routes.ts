@@ -20,6 +20,8 @@ import {
 } from './storage';
 
 // Free, unlimited Cloudflare PoP Edge Cache (caches.default): 0 KV reads & 0 D1 reads on HIT
+const EDGE_CACHE_VERSION = 'v2';
+
 async function withEdgeCache(
   c: Context<{ Bindings: Env }>,
   edgeTtlSec: number,
@@ -27,7 +29,9 @@ async function withEdgeCache(
   buildResponse: () => Promise<Response>,
 ): Promise<Response> {
   const edgeCache = (caches as unknown as { default?: Cache }).default;
-  const cacheKey = new Request(c.req.url, { method: 'GET' });
+  const keyUrl = new URL(c.req.url);
+  keyUrl.searchParams.set('__cv', EDGE_CACHE_VERSION);
+  const cacheKey = new Request(keyUrl.toString(), { method: 'GET' });
   if (edgeCache) {
     const hit = await edgeCache.match(cacheKey);
     if (hit) {
@@ -100,7 +104,7 @@ export function createApiRouter() {
 
   app.get('/api/v1/chains/:slug/history', async (c) => {
     const range = c.req.query('range') ?? '24h';
-    const edgeTtl = range === '1h' || range === '24h' ? 60 : 900;
+    const edgeTtl = range === '1h' || range === '24h' ? 60 : 300;
     return withEdgeCache(c, edgeTtl, edgeTtl * 2, async () => {
       const slug = c.req.param('slug');
       const manifest = CHAIN_MAP[slug];

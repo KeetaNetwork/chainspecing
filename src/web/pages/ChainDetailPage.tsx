@@ -19,7 +19,7 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/v1/chains/${encodeURIComponent(slug)}/history?range=${range}`)
+    fetch(`/api/v1/chains/${encodeURIComponent(slug)}/history?range=${range}&v=2`)
       .then((r) => (r.ok ? (r.json() as Promise<{ points?: HistoryPoint[] }>) : Promise.resolve({ points: [] })))
       .then((d) => {
         if (active) setHistory(d.points ?? []);
