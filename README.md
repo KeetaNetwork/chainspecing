@@ -48,7 +48,7 @@ Open `http://127.0.0.1:8787` — Keeta Mainnet & Testnet poll live immediately o
 3. Run the remote D1 migration and deploy:
    ```bash
    pnpm db:migrate:remote
-   pnpm deploy
+   pnpm run deploy
    ```
 4. Attach `chainspecing.xyz` as a Custom Domain on the Worker in Cloudflare Dashboard.
 5. (Optional) Set `ADMIN_TOKEN` via `npx wrangler secret put ADMIN_TOKEN` for instant `/api/v1/admin/status/:slug` takedowns.
