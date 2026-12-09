@@ -40,7 +40,9 @@ export function App() {
 
   useEffect(() => {
     fetchChains();
-    const timer = window.setInterval(fetchChains, 30_000);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) fetchChains();
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, [fetchChains]);
 

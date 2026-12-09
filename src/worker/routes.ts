@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { CHAIN_MAP } from '../generated/registry';
 import { SELF_REPORTED_DISCLAIMER } from '../shared/disclaimer';
@@ -14,9 +14,44 @@ import {
   markIngestAccepted,
   pollAllKeetaNetworks,
   recordSample,
+  refreshChainsSnapshot,
   validateIngestPayload,
   type Env,
 } from './storage';
+
+// Free, unlimited Cloudflare PoP Edge Cache (caches.default): 0 KV reads & 0 D1 reads on HIT
+async function withEdgeCache(
+  c: Context<{ Bindings: Env }>,
+  edgeTtlSec: number,
+  swrSec: number,
+  buildResponse: () => Promise<Response>,
+): Promise<Response> {
+  const edgeCache = (caches as unknown as { default?: Cache }).default;
+  const cacheKey = new Request(c.req.url, { method: 'GET' });
+  if (edgeCache) {
+    const hit = await edgeCache.match(cacheKey);
+    if (hit) {
+      const cloned = new Response(hit.body, hit);
+      cloned.headers.set('X-Cache', 'HIT');
+      return cloned;
+    }
+  }
+
+  const res = await buildResponse();
+  if (res.status === 200) {
+    const cachedRes = new Response(res.body, res);
+    cachedRes.headers.set(
+      'Cache-Control',
+      `public, max-age=${Math.min(30, edgeTtlSec)}, s-maxage=${edgeTtlSec}, stale-while-revalidate=${swrSec}`,
+    );
+    cachedRes.headers.set('X-Cache', 'MISS');
+    if (edgeCache) {
+      c.executionCtx.waitUntil(edgeCache.put(cacheKey, cachedRes.clone()));
+    }
+    return cachedRes;
+  }
+  return res;
+}
 
 export function createApiRouter() {
   const app = new Hono<{ Bindings: Env }>();
@@ -32,67 +67,73 @@ export function createApiRouter() {
     }),
   );
 
-  app.get('/api/v1/chains', async (c) => {
-    const chains = await getChainSummaries(c.env);
-    c.header('Cache-Control', 'public, max-age=10, s-maxage=15, stale-while-revalidate=45');
-    return c.json({
-      disclaimer: SELF_REPORTED_DISCLAIMER,
-      updatedAt: Date.now(),
-      count: chains.length,
-      chains,
-    });
-  });
+  app.get('/api/v1/chains', async (c) =>
+    withEdgeCache(c, 60, 120, async () => {
+      const chains = await getChainSummaries(c.env);
+      return c.json({
+        disclaimer: SELF_REPORTED_DISCLAIMER,
+        updatedAt: Date.now(),
+        count: chains.length,
+        chains,
+      });
+    }),
+  );
 
-  app.get('/api/v1/chains/:slug', async (c) => {
-    const slug = c.req.param('slug');
-    const manifest = CHAIN_MAP[slug];
-    if (!manifest || (await isChainBlocked(c.env, manifest))) {
-      return c.json({ error: 'Network not found' }, 404);
-    }
-    const chains = await getChainSummaries(c.env);
-    const chain = chains.find((item) => item.manifest.slug === slug);
-    if (!chain) {
-      return c.json({ error: 'Network not found' }, 404);
-    }
-    c.header('Cache-Control', 'public, max-age=10, s-maxage=15');
-    return c.json({
-      disclaimer: SELF_REPORTED_DISCLAIMER,
-      chain,
-    });
-  });
+  app.get('/api/v1/chains/:slug', async (c) =>
+    withEdgeCache(c, 60, 120, async () => {
+      const slug = c.req.param('slug');
+      const manifest = CHAIN_MAP[slug];
+      if (!manifest || (await isChainBlocked(c.env, manifest))) {
+        return c.json({ error: 'Network not found' }, 404);
+      }
+      const chains = await getChainSummaries(c.env);
+      const chain = chains.find((item) => item.manifest.slug === slug);
+      if (!chain) {
+        return c.json({ error: 'Network not found' }, 404);
+      }
+      return c.json({
+        disclaimer: SELF_REPORTED_DISCLAIMER,
+        chain,
+      });
+    }),
+  );
 
   app.get('/api/v1/chains/:slug/history', async (c) => {
-    const slug = c.req.param('slug');
-    const manifest = CHAIN_MAP[slug];
-    if (!manifest || (await isChainBlocked(c.env, manifest))) {
-      return c.json({ error: 'Network not found' }, 404);
-    }
     const range = c.req.query('range') ?? '24h';
-    const points = await getChainHistory(c.env, slug, range);
-    c.header('Cache-Control', 'public, max-age=15, s-maxage=30');
-    return c.json({
-      disclaimer: SELF_REPORTED_DISCLAIMER,
-      slug,
-      range,
-      points,
+    const edgeTtl = range === '1h' || range === '24h' ? 60 : 900;
+    return withEdgeCache(c, edgeTtl, edgeTtl * 2, async () => {
+      const slug = c.req.param('slug');
+      const manifest = CHAIN_MAP[slug];
+      if (!manifest || (await isChainBlocked(c.env, manifest))) {
+        return c.json({ error: 'Network not found' }, 404);
+      }
+      const points = await getChainHistory(c.env, slug, range);
+      return c.json({
+        disclaimer: SELF_REPORTED_DISCLAIMER,
+        slug,
+        range,
+        points,
+      });
     });
   });
 
-  app.get('/api/v1/chains/:slug/proof', async (c) => {
-    const slug = c.req.param('slug');
-    const manifest = CHAIN_MAP[slug];
-    if (!manifest || (await isChainBlocked(c.env, manifest))) {
-      return c.json({ error: 'Network not found' }, 404);
-    }
-    const proof = await getChainProof(c.env, slug);
-    return c.json({
-      disclaimer: SELF_REPORTED_DISCLAIMER,
-      slug,
-      ingestionMode: manifest.ingestionMode,
-      activeKeys: manifest.publisherKeys.filter((k) => k.status === 'active'),
-      latestProof: proof,
-    });
-  });
+  app.get('/api/v1/chains/:slug/proof', async (c) =>
+    withEdgeCache(c, 60, 120, async () => {
+      const slug = c.req.param('slug');
+      const manifest = CHAIN_MAP[slug];
+      if (!manifest || (await isChainBlocked(c.env, manifest))) {
+        return c.json({ error: 'Network not found' }, 404);
+      }
+      const proof = await getChainProof(c.env, slug);
+      return c.json({
+        disclaimer: SELF_REPORTED_DISCLAIMER,
+        slug,
+        ingestionMode: manifest.ingestionMode,
+        activeKeys: manifest.publisherKeys.filter((k) => k.status === 'active'),
+        latestProof: proof,
+      });
+    }),
+  );
 
   // Admin-only manual Keeta SDK refresh (public cron polls automatically; prevents spam)
   app.post('/api/v1/refresh/keeta', async (c) => {
@@ -219,6 +260,7 @@ export function createApiRouter() {
     }
 
     await markIngestAccepted(c.env, slug, nowMs);
+    c.executionCtx.waitUntil(refreshChainsSnapshot(c.env));
 
     return c.json(
       {
@@ -250,19 +292,21 @@ export function createApiRouter() {
     } else {
       await c.env.KV.put(`status:${slug}`, body.status);
     }
+    c.executionCtx.waitUntil(refreshChainsSnapshot(c.env));
     return c.json({ ok: true, slug, status: body.status });
   });
 
-  // Embeddable live SVG badge for READMEs & docs
-  app.get('/badge/:file', async (c) => {
-    const file = c.req.param('file') ?? '';
-    const slug = file.replace(/\.svg$/i, '');
-    const chains = await getChainSummaries(c.env);
-    const chain = chains.find((item) => item.manifest.slug === slug);
-    const label = chain ? chain.manifest.name : slug;
-    const value = chain ? `${formatCompactTps(chain.realtimeTps)} · peak ${formatCompactTps(chain.maxTpsSustained)}` : 'unlisted';
+  // Embeddable live SVG badge for READMEs & docs (5-minute edge cache)
+  app.get('/badge/:file', async (c) =>
+    withEdgeCache(c, 300, 600, async () => {
+      const file = c.req.param('file') ?? '';
+      const slug = file.replace(/\.svg$/i, '');
+      const chains = await getChainSummaries(c.env);
+      const chain = chains.find((item) => item.manifest.slug === slug);
+      const label = chain ? chain.manifest.name : slug;
+      const value = chain ? `${formatCompactTps(chain.realtimeTps)} · peak ${formatCompactTps(chain.maxTpsSustained)}` : 'unlisted';
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="24" role="img" aria-label="${label}: ${value}">
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="24" role="img" aria-label="${label}: ${value}">
   <rect width="320" height="24" rx="6" fill="#2c2a2a"/>
   <rect x="136" width="184" height="24" rx="6" fill="#ff886d"/>
   <rect x="136" width="8" height="24" fill="#ff886d"/>
@@ -272,10 +316,12 @@ export function createApiRouter() {
   </g>
 </svg>`;
 
-    c.header('Content-Type', 'image/svg+xml');
-    c.header('Cache-Control', 'public, max-age=30, s-maxage=30');
-    return c.body(svg);
-  });
+      return new Response(svg, {
+        status: 200,
+        headers: { 'Content-Type': 'image/svg+xml' },
+      });
+    }),
+  );
 
   return app;
 }

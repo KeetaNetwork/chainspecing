@@ -53,6 +53,11 @@ interface ChainStateRow {
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
 export const INGEST_THROTTLE_MS = 30_000;
+const SNAPSHOT_KV_KEY = 'snapshot:chains:v1';
+const SNAPSHOT_KV_TTL_SEC = 120;
+const SNAPSHOT_MEM_TTL_MS = 30_000;
+
+let memChainsSnapshot: { ts: number; chains: ChainSummary[] } | null = null;
 
 export function evaluateThrottle(
   lastAcceptedAtMs: number | null,
@@ -394,9 +399,47 @@ export async function pollAllKeetaNetworks(env: Env): Promise<void> {
     env.DB.prepare('DELETE FROM samples_raw WHERE ts < ?').bind(cutoffRaw),
     env.DB.prepare('DELETE FROM used_nonces WHERE expires_at < ?').bind(Date.now()),
   ]);
+
+  // Pre-warm global KV snapshot so web visitors read from edge/KV with 0 D1 reads
+  await refreshChainsSnapshot(env);
+}
+
+export async function refreshChainsSnapshot(env: Env): Promise<ChainSummary[]> {
+  const chains = await buildChainSummariesFromDb(env);
+  const now = Date.now();
+  memChainsSnapshot = { ts: now, chains };
+  await env.KV.put(SNAPSHOT_KV_KEY, JSON.stringify({ ts: now, chains }), {
+    expirationTtl: SNAPSHOT_KV_TTL_SEC,
+  });
+  return chains;
 }
 
 export async function getChainSummaries(env: Env): Promise<ChainSummary[]> {
+  const now = Date.now();
+  // 1. Warm in-isolate RAM cache (0 KV reads, 0 D1 reads)
+  if (memChainsSnapshot && now - memChainsSnapshot.ts < SNAPSHOT_MEM_TTL_MS) {
+    return memChainsSnapshot.chains;
+  }
+
+  // 2. Shared KV snapshot pre-warmed by the 1-minute cron (0 D1 reads)
+  const cachedRaw = await env.KV.get(SNAPSHOT_KV_KEY);
+  if (cachedRaw) {
+    try {
+      const parsed = JSON.parse(cachedRaw) as { ts: number; chains: ChainSummary[] };
+      if (Array.isArray(parsed?.chains) && parsed.chains.length > 0) {
+        memChainsSnapshot = { ts: parsed.ts, chains: parsed.chains };
+        return parsed.chains;
+      }
+    } catch {
+      // Fall through to DB rebuild
+    }
+  }
+
+  // 3. Cold miss: rebuild from D1 + CoinGecko and cache in KV
+  return refreshChainsSnapshot(env);
+}
+
+async function buildChainSummariesFromDb(env: Env): Promise<ChainSummary[]> {
   const now = Date.now();
   const visibleManifests: ChainManifest[] = [];
   for (const m of CHAIN_MANIFESTS) {
@@ -492,9 +535,23 @@ export async function getChainSummaries(env: Env): Promise<ChainSummary[]> {
 }
 
 export async function getChainHistory(env: Env, slug: string, range: string): Promise<HistoryPoint[]> {
+  const safeRange = ['1h', '24h', '7d', '30d', 'all'].includes(range) ? range : '24h';
+  const cacheKey = `history:v1:${slug}:${safeRange}`;
+  const kvTtlSec = safeRange === '1h' || safeRange === '24h' ? 60 : 900;
+
+  const cached = await env.KV.get(cacheKey);
+  if (cached) {
+    try {
+      return JSON.parse(cached) as HistoryPoint[];
+    } catch {
+      // Refetch on malformed cache
+    }
+  }
+
   const now = Date.now();
-  if (range === '1h' || range === '24h') {
-    const since = now - (range === '1h' ? 3_600_000 : 86_400_000);
+  let points: HistoryPoint[];
+  if (safeRange === '1h' || safeRange === '24h') {
+    const since = now - (safeRange === '1h' ? 3_600_000 : 86_400_000);
     const rows = await env.DB.prepare(
       `SELECT ts, tps, bps, ops_per_block, tx_count_window, block_time_ms, finality_ms
        FROM samples_raw WHERE slug = ? AND ts >= ? ORDER BY ts ASC LIMIT 1440`,
@@ -510,7 +567,7 @@ export async function getChainHistory(env: Env, slug: string, range: string): Pr
         finality_ms: number | null;
       }>();
 
-    return (rows.results ?? []).map((r) => ({
+    points = (rows.results ?? []).map((r) => ({
       ts: r.ts,
       tps: r.tps,
       bps: r.bps,
@@ -519,36 +576,39 @@ export async function getChainHistory(env: Env, slug: string, range: string): Pr
       blockTimeMs: r.block_time_ms,
       finalityMs: r.finality_ms,
     }));
+  } else {
+    const since =
+      safeRange === 'all' ? 0 : now - (safeRange === '30d' ? 30 : 7) * 86_400_000;
+    const rows = await env.DB.prepare(
+      `SELECT hour_ts, avg_tps, max_tps, avg_bps, avg_ops_per_block, tx_count, avg_block_time_ms, avg_finality_ms
+       FROM samples_hourly WHERE slug = ? AND hour_ts >= ? ORDER BY hour_ts ASC LIMIT 4000`,
+    )
+      .bind(slug, since)
+      .all<{
+        hour_ts: number;
+        avg_tps: number;
+        max_tps: number;
+        avg_bps: number | null;
+        avg_ops_per_block: number | null;
+        tx_count: number;
+        avg_block_time_ms: number | null;
+        avg_finality_ms: number | null;
+      }>();
+
+    points = (rows.results ?? []).map((r) => ({
+      ts: r.hour_ts,
+      tps: Number(r.avg_tps.toFixed(3)),
+      maxTps: r.max_tps,
+      bps: r.avg_bps,
+      opsPerBlock: r.avg_ops_per_block,
+      txCount: r.tx_count,
+      blockTimeMs: r.avg_block_time_ms,
+      finalityMs: r.avg_finality_ms,
+    }));
   }
 
-  const since =
-    range === 'all' ? 0 : now - (range === '30d' ? 30 : 7) * 86_400_000;
-  const rows = await env.DB.prepare(
-    `SELECT hour_ts, avg_tps, max_tps, avg_bps, avg_ops_per_block, tx_count, avg_block_time_ms, avg_finality_ms
-     FROM samples_hourly WHERE slug = ? AND hour_ts >= ? ORDER BY hour_ts ASC LIMIT 4000`,
-  )
-    .bind(slug, since)
-    .all<{
-      hour_ts: number;
-      avg_tps: number;
-      max_tps: number;
-      avg_bps: number | null;
-      avg_ops_per_block: number | null;
-      tx_count: number;
-      avg_block_time_ms: number | null;
-      avg_finality_ms: number | null;
-    }>();
-
-  return (rows.results ?? []).map((r) => ({
-    ts: r.hour_ts,
-    tps: Number(r.avg_tps.toFixed(3)),
-    maxTps: r.max_tps,
-    bps: r.avg_bps,
-    opsPerBlock: r.avg_ops_per_block,
-    txCount: r.tx_count,
-    blockTimeMs: r.avg_block_time_ms,
-    finalityMs: r.avg_finality_ms,
-  }));
+  await env.KV.put(cacheKey, JSON.stringify(points), { expirationTtl: kvTtlSec });
+  return points;
 }
 
 export async function getChainProof(env: Env, slug: string): Promise<ChainProofRecord | null> {

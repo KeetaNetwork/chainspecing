@@ -17,7 +17,20 @@ interface CoinGeckoMarketRow {
   image?: string | null;
 }
 
-const CACHE_TTL_SECONDS = 300; // 5-minute edge cache
+interface CachedMarketEnvelope {
+  fetchedAt: number;
+  data: Record<string, TokenMarketData>;
+}
+
+// Strict 15-minute fresh window (~96 CoinGecko calls/day max globally, regardless of traffic)
+const COINGECKO_FRESH_TTL_MS = 15 * 60_000;
+// Keep last known prices in KV for 24h as stale fallback if CoinGecko ever rate-limits
+const COINGECKO_KV_TTL_SEC = 86_400;
+// After an upstream error, wait 5 minutes before retrying CoinGecko
+const COINGECKO_BACKOFF_TTL_SEC = 300;
+
+// In-isolate memory cache (0 KV reads on warm Worker isolates)
+let memCache: { key: string; fetchedAt: number; data: Record<string, TokenMarketData> } | null = null;
 
 async function fetchMarketsFromCoinGecko(
   env: CoinGeckoEnv,
@@ -46,11 +59,12 @@ async function fetchMarketsFromCoinGecko(
     } else {
       attempts.push(demoAttempt, proAttempt);
     }
+  } else {
+    attempts.push({
+      url: `https://api.coingecko.com/api/v3/coins/markets?${qs}`,
+      headers: baseHeaders,
+    });
   }
-  attempts.push({
-    url: `https://api.coingecko.com/api/v3/coins/markets?${qs}`,
-    headers: baseHeaders,
-  });
 
   for (const attempt of attempts) {
     try {
@@ -77,26 +91,45 @@ export async function getCoinGeckoMarkets(
   const uniqueIds = Array.from(new Set(ids.filter((id) => Boolean(id) && id !== 'optional-coingecko-coin-id'))).sort();
   if (uniqueIds.length === 0) return {};
 
-  const cacheKey = `coingecko:markets:${uniqueIds.join(',')}`;
-  const cached = await env.KV.get(cacheKey);
-  if (cached) {
+  const now = Date.now();
+  const cacheKey = `coingecko:markets:v2:${uniqueIds.join(',')}`;
+
+  // 1. In-isolate RAM cache (zero KV reads, zero CoinGecko calls)
+  if (memCache && memCache.key === cacheKey && now - memCache.fetchedAt < COINGECKO_FRESH_TTL_MS) {
+    return memCache.data;
+  }
+
+  // 2. Shared KV cache (fresh for 15 min; retained 24h for stale fallback)
+  let staleEnvelope: CachedMarketEnvelope | null = null;
+  const cachedRaw = await env.KV.get(cacheKey);
+  if (cachedRaw) {
     try {
-      const parsed = JSON.parse(cached) as Record<string, TokenMarketData>;
-      // Only serve cached data if at least one price populated
-      if (Object.values(parsed).some((m) => m.priceUsd != null)) {
-        return parsed;
+      const parsed = JSON.parse(cachedRaw) as CachedMarketEnvelope;
+      if (parsed?.data && Object.values(parsed.data).some((m) => m.priceUsd != null)) {
+        if (now - parsed.fetchedAt < COINGECKO_FRESH_TTL_MS) {
+          memCache = { key: cacheKey, fetchedAt: parsed.fetchedAt, data: parsed.data };
+          return parsed.data;
+        }
+        staleEnvelope = parsed;
       }
     } catch {
-      // Ignore malformed cache entry and refetch
+      // Ignore malformed cache
     }
   }
 
-  const rows = await fetchMarketsFromCoinGecko(env, uniqueIds);
-  if (!rows) {
-    return buildLinkOnlyFallback(uniqueIds);
+  // 3. Respect 5-minute negative-cache backoff if CoinGecko recently failed
+  const backoff = await env.KV.get('coingecko:backoff');
+  if (backoff) {
+    return staleEnvelope?.data ?? buildLinkOnlyFallback(uniqueIds);
   }
 
-  const now = Date.now();
+  // 4. Fetch fresh data from CoinGecko (at most once every 15 minutes globally)
+  const rows = await fetchMarketsFromCoinGecko(env, uniqueIds);
+  if (!rows) {
+    await env.KV.put('coingecko:backoff', String(now), { expirationTtl: COINGECKO_BACKOFF_TTL_SEC });
+    return staleEnvelope?.data ?? buildLinkOnlyFallback(uniqueIds);
+  }
+
   const out: Record<string, TokenMarketData> = {};
   for (const row of rows) {
     out[row.id] = {
@@ -119,9 +152,14 @@ export async function getCoinGeckoMarkets(
   }
 
   if (Object.values(out).some((m) => m.priceUsd != null)) {
-    await env.KV.put(cacheKey, JSON.stringify(out), { expirationTtl: CACHE_TTL_SECONDS });
+    const envelope: CachedMarketEnvelope = { fetchedAt: now, data: out };
+    memCache = { key: cacheKey, fetchedAt: now, data: out };
+    await env.KV.put(cacheKey, JSON.stringify(envelope), { expirationTtl: COINGECKO_KV_TTL_SEC });
+    return out;
   }
-  return out;
+
+  await env.KV.put('coingecko:backoff', String(now), { expirationTtl: COINGECKO_BACKOFF_TTL_SEC });
+  return staleEnvelope?.data ?? out;
 }
 
 function buildLinkOnlyEntry(id: string, now: number): TokenMarketData {

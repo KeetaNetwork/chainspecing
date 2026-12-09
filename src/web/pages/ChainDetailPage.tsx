@@ -187,7 +187,7 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
                     {manifest.symbol} Token Market{chain.market.marketCapRank ? ` · Rank #${chain.market.marketCapRank}` : ''}
                   </h2>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    Linked via CoinGecko (<code className="inline-code">{chain.market.coingeckoId}</code>) · cached 5m at edge
+                    Linked via CoinGecko (<code className="inline-code">{chain.market.coingeckoId}</code>) · cached 15m at edge
                   </div>
                 </div>
               </div>
