@@ -7,18 +7,16 @@ import { formatAgo, formatCount, formatMs, formatPct, formatTps, formatUsd } fro
 interface LeaderboardPageProps {
   chains: ChainSummary[];
   loading: boolean;
-  onRefresh: () => Promise<void>;
   onNavigate: (path: string) => void;
 }
 
 type SortKey = 'maxTps' | 'realtimeTps' | 'theoreticalTps' | 'totalTransactions';
 
-export function LeaderboardPage({ chains, loading, onRefresh, onNavigate }: LeaderboardPageProps) {
+export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPageProps) {
   const [networkFilter, setNetworkFilter] = useState<'all' | 'mainnet' | 'testnet'>('all');
   const [peakMode, setPeakMode] = useState<'sustained' | 'burst'>('sustained');
   const [sortBy, setSortBy] = useState<SortKey>('maxTps');
   const [search, setSearch] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -43,39 +41,20 @@ export function LeaderboardPage({ chains, loading, onRefresh, onNavigate }: Lead
   const combinedLiveTps = chains.reduce((acc, c) => acc + c.realtimeTps, 0);
   const liveCount = chains.filter((c) => c.live).length;
 
-  const handleManualRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await onRefresh();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   return (
     <>
       <section className="hero-band">
         <div className="container">
           <div className="hero-top">
             <div>
-              <p className="hero-eyebrow">OPEN BLOCKCHAIN PERFORMANCE · ZERO LISTING FEES</p>
+              <p className="hero-eyebrow">OPEN BLOCKCHAIN PERFORMANCE</p>
               <h1 className="hero-title">Live Network Throughput &amp; Finality</h1>
               <p className="hero-subtitle">
-                Free, community-submitted performance stats. Teams register via GitHub PR with a post-quantum{' '}
+                Community-submitted performance stats. Teams register via GitHub PR with a post-quantum{' '}
                 <span className="mono" style={{ color: '#fff' }}>SLH-DSA-128s</span> key and publish their own data.
-                Keeta Mainnet &amp; Testnet are polled live via the Keeta SDK.
               </p>
             </div>
             <div className="toolbar">
-              <button
-                type="button"
-                className="btn"
-                style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', borderColor: '#484646' }}
-                onClick={handleManualRefresh}
-                disabled={refreshing}
-              >
-                {refreshing ? 'Polling Keeta SDK…' : '↻ Poll Live'}
-              </button>
               <a
                 href="/submit"
                 className="btn btn-primary"
@@ -84,7 +63,7 @@ export function LeaderboardPage({ chains, loading, onRefresh, onNavigate }: Lead
                   onNavigate('/submit');
                 }}
               >
-                + List Your Chain Free
+                + List Your Chain
               </a>
             </div>
           </div>

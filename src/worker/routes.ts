@@ -94,8 +94,13 @@ export function createApiRouter() {
     });
   });
 
-  // Trigger a live Keeta SDK refresh (rate-protected / useful for dev & verification)
+  // Admin-only manual Keeta SDK refresh (public cron polls automatically; prevents spam)
   app.post('/api/v1/refresh/keeta', async (c) => {
+    const token = c.env.ADMIN_TOKEN;
+    const auth = c.req.header('Authorization');
+    if (!token || auth !== `Bearer ${token}`) {
+      return c.json({ error: 'Unauthorized' }, 401);
+    }
     await pollAllKeetaNetworks(c.env);
     const chains = await getChainSummaries(c.env);
     return c.json({

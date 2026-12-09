@@ -38,11 +38,6 @@ export function App() {
     }
   }, []);
 
-  const refreshLive = useCallback(async () => {
-    await fetch('/api/v1/refresh/keeta', { method: 'POST' });
-    await fetchChains();
-  }, [fetchChains]);
-
   useEffect(() => {
     fetchChains();
     const timer = window.setInterval(fetchChains, 30_000);
@@ -65,41 +60,58 @@ export function App() {
         ) : path.startsWith('/terms') ? (
           <TermsPage />
         ) : (
-          <LeaderboardPage chains={chains} loading={loading} onRefresh={refreshLive} onNavigate={navigate} />
+          <LeaderboardPage chains={chains} loading={loading} onNavigate={navigate} />
         )}
       </div>
 
       <footer className="site-footer">
-        <div className="container site-footer-inner">
-          <div>
-            <strong style={{ color: 'var(--text-primary)' }}>chainspecing.xyz</strong> · Open-source (MIT) blockchain
-            performance tracker.
+        <div className="container">
+          <div className="site-footer-inner">
+            <div>
+              <strong style={{ color: 'var(--text-primary)' }}>chainspecing.xyz</strong> · Open-source (MIT) blockchain
+              performance tracker.
+            </div>
+            <div style={{ display: 'flex', gap: 16 }}>
+              <a
+                href="/submit"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/submit');
+                }}
+              >
+                Submit PR
+              </a>
+              <a
+                href="/terms"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/terms');
+                }}
+              >
+                Terms &amp; Disclaimer
+              </a>
+              <a href="/api/v1/chains" target="_blank" rel="noreferrer">
+                JSON API
+              </a>
+              <a href="https://github.com/KeetaNetwork/chainspecing" target="_blank" rel="noreferrer">
+                GitHub ↗
+              </a>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: 16 }}>
-            <a
-              href="/submit"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate('/submit');
-              }}
-            >
-              Submit PR
-            </a>
-            <a
-              href="/terms"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate('/terms');
-              }}
-            >
-              Terms &amp; Disclaimer
-            </a>
-            <a href="/api/v1/chains" target="_blank" rel="noreferrer">
-              JSON API
-            </a>
-            <a href="https://github.com/KeetaNetwork/chainspecing" target="_blank" rel="noreferrer">
-              GitHub ↗
-            </a>
+          <div
+            style={{
+              marginTop: 12,
+              paddingTop: 12,
+              borderTop: '1px solid var(--border-light)',
+              fontSize: 12,
+              color: 'var(--text-caption)',
+            }}
+          >
+            Operated by{' '}
+            <a href="https://keeta.com" target="_blank" rel="noreferrer">
+              keeta.com
+            </a>{' '}
+            for the benefit of a healthy, open, and transparent cryptocurrency community.
           </div>
         </div>
       </footer>
