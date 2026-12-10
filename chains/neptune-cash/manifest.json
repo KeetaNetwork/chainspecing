@@ -28,6 +28,14 @@
     "dataSource": "https://neptunefundamentals.org/rpc/block_info/tip",
     "methodologyUrl": "https://docs.neptune.cash/consensus/block.html"
   },
-  "publisherKeys": [],
+  "publisherKeys": [
+    {
+      "id": "neptune-2026-01",
+      "alg": "SLH-DSA-SHA2-128s",
+      "publicKeyBase64Url": "21e48Kze0Vxo2m_FTx152MlismhdXOesO-NBA5-TQtY",
+      "status": "active",
+      "addedAt": "2026-12-10"
+    }
+  ],
   "termsAcceptedVersion": "2026-12-09"
 }
