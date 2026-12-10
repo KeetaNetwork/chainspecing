@@ -28,5 +28,6 @@
     "dataSource": "https://neptunefundamentals.org/rpc/block_info/tip",
     "methodologyUrl": "https://docs.neptune.cash/consensus/block.html"
   },
-  "publisherKeys": []
+  "publisherKeys": [],
+  "termsAcceptedVersion": "2026-12-09"
 }
