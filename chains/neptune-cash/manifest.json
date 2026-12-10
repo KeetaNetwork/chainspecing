@@ -1,0 +1,32 @@
+{
+  "slug": "neptune-cash",
+  "name": "Neptune Cash",
+  "symbol": "NPT",
+  "network": "mainnet",
+  "category": "L1",
+  "architecture": "Linear",
+  "ingestionMode": "pqc-push",
+  "listingStatus": "under_review",
+  "consensus": "Proof of Work",
+  "theoreticalTps": null,
+  "theoreticalTpsLabel": "Not established",
+  "finalityLabel": "Probabilistic (PoW)",
+  "description": "Privacy-focused Layer 1 with proof-of-work consensus and STARK-based transaction aggregation.",
+  "explorerUrl": "https://neptunefundamentals.org/",
+  "websiteUrl": "https://neptune.cash/",
+  "docsUrl": "https://docs.neptune.cash/",
+  "coingeckoId": "neptune-cash",
+  "methodologyNotes": "Independent community contribution. Individual user transaction counts cannot be derived from aggregated block transactions. No TPS or finality latency claims are made. Live publishing is disabled pending agreement on an accurate metric and validation of the publisher. Null theoretical TPS means no verified figure is available, not unlimited throughput.",
+  "reportingMethodology": {
+    "summary": "Collect consecutive canonical block metadata from the public explorer and calculate observed block intervals. Each block contains a single aggregated transaction; its underlying user transaction count is not directly observable. Throughput unit and sampling windows require maintainer agreement before live publishing.",
+    "tpsUnit": "operations",
+    "includesFailedTx": false,
+    "includesVoteTx": false,
+    "sustainedWindowLabel": "Not yet established; no throughput reported",
+    "finalityModel": "probabilistic",
+    "finalityDefinition": "Proof-of-work confirmations reduce reorganisation risk; no deterministic finality or measured confirmation latency is claimed.",
+    "dataSource": "https://neptunefundamentals.org/rpc/block_info/tip",
+    "methodologyUrl": "https://docs.neptune.cash/consensus/block.html"
+  },
+  "publisherKeys": []
+}
