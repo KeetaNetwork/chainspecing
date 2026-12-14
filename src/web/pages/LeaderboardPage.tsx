@@ -236,6 +236,14 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                                 <span>·</span>
                                 <span>{manifest.network}</span>
                                 {isDag && <span className="badge badge-dag">DAG</span>}
+                                {item.dnsVerification?.approved && (
+                                  <span
+                                    className="badge badge-live"
+                                    title={`DNS TXT approved by: ${item.dnsVerification.domains.filter((d) => d.verified).map((d) => d.domain).join(', ')}`}
+                                  >
+                                    ✓ DNS Verified
+                                  </span>
+                                )}
                                 {manifest.ingestionMode === 'pqc-push' && (
                                   <span className="badge badge-pqc">SLH-DSA-128s</span>
                                 )}
@@ -341,6 +349,9 @@ export function LeaderboardPage({ chains, loading, onNavigate }: LeaderboardPage
                             <span>·</span>
                             <span>{manifest.network}</span>
                             {isDag && <span className="badge badge-dag">DAG</span>}
+                            {item.dnsVerification?.approved && (
+                              <span className="badge badge-live">✓ DNS</span>
+                            )}
                             {!item.live && <span className="badge badge-stale">Stale</span>}
                           </div>
                         </div>

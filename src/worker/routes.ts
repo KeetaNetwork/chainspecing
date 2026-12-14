@@ -4,6 +4,7 @@ import { CHAIN_MAP } from '../generated/registry';
 import { SELF_REPORTED_DISCLAIMER } from '../shared/disclaimer';
 import { verifySignedEnvelope } from '../shared/pqc';
 import type { SignedIngestEnvelope } from '../shared/types';
+import { getManifestDnsVerification, verifySigningKeyDnsApproval } from './dns-verify';
 import {
   checkIngestThrottle,
   consumeNonce,
@@ -20,7 +21,7 @@ import {
 } from './storage';
 
 // Free, unlimited Cloudflare PoP Edge Cache (caches.default): 0 KV reads & 0 D1 reads on HIT
-const EDGE_CACHE_VERSION = 'v7';
+const EDGE_CACHE_VERSION = 'v8';
 
 async function withEdgeCache(
   c: Context<{ Bindings: Env }>,
@@ -128,12 +129,16 @@ export function createApiRouter() {
       if (!manifest || (await isChainBlocked(c.env, manifest))) {
         return c.json({ error: 'Network not found' }, 404);
       }
-      const proof = await getChainProof(c.env, slug);
+      const [proof, dnsVerification] = await Promise.all([
+        getChainProof(c.env, slug),
+        getManifestDnsVerification(c.env, manifest),
+      ]);
       return c.json({
         disclaimer: SELF_REPORTED_DISCLAIMER,
         slug,
         ingestionMode: manifest.ingestionMode,
         activeKeys: manifest.publisherKeys.filter((k) => k.status === 'active'),
+        dnsVerification,
         latestProof: proof,
       });
     }),
@@ -205,6 +210,17 @@ export function createApiRouter() {
     });
     if (!verification.ok) {
       return c.json({ error: `SLH-DSA-128s verification failed: ${verification.reason}` }, 401);
+    }
+
+    const dnsCheck = await verifySigningKeyDnsApproval(c.env, manifest, activeKey.id);
+    if (dnsCheck.required && !dnsCheck.approved) {
+      return c.json(
+        {
+          error: `DNS TXT approval failed for key "${activeKey.id}" (policy: ${manifest.dnsApprovalPolicy ?? 'any'}). Publish v=chainspecing1 TXT record at _chainspecing.<domain>.`,
+          dnsVerification: dnsCheck.summary,
+        },
+        403,
+      );
     }
 
     const payloadError = validateIngestPayload(envelope.payload);

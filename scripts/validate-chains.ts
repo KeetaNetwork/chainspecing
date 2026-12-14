@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ChainManifest } from '../src/shared/types';
+import { isValidDnsDomain, normalizeDomain, verifyManifestDnsLive } from '../src/shared/dns';
 import { isSupportedPqcAlg, validateSlhDsaPublicKey } from '../src/shared/pqc';
 
 const CHAINS_DIR = path.resolve(process.cwd(), 'chains');
@@ -80,6 +81,29 @@ export function loadAndValidateManifests(): { manifests: ChainManifest[]; errors
       continue;
     }
 
+    if (raw.dnsVerificationDomains !== undefined) {
+      if (!Array.isArray(raw.dnsVerificationDomains) || raw.dnsVerificationDomains.length > 10) {
+        errors.push(`${dirName}: dnsVerificationDomains must be an array of at most 10 domains`);
+      } else {
+        const seenDomains = new Set<string>();
+        for (const d of raw.dnsVerificationDomains) {
+          if (typeof d !== 'string' || !isValidDnsDomain(d)) {
+            errors.push(`${dirName}: invalid DNS domain "${String(d)}" in dnsVerificationDomains`);
+            continue;
+          }
+          const norm = normalizeDomain(d);
+          if (seenDomains.has(norm)) {
+            errors.push(`${dirName}: duplicate domain "${norm}" in dnsVerificationDomains`);
+          }
+          seenDomains.add(norm);
+        }
+      }
+    }
+
+    if (raw.dnsApprovalPolicy !== undefined && raw.dnsApprovalPolicy !== 'any' && raw.dnsApprovalPolicy !== 'all') {
+      errors.push(`${dirName}: dnsApprovalPolicy must be "any" or "all"`);
+    }
+
     if (raw.ingestionMode === 'pqc-push' && raw.publisherKeys.filter((k) => k.status === 'active').length === 0) {
       errors.push(`${dirName}: pqc-push networks must declare at least one active SLH-DSA-128s publisher key`);
     }
@@ -105,10 +129,34 @@ export function loadAndValidateManifests(): { manifests: ChainManifest[]; errors
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  const checkDns = process.argv.includes('--check-dns');
   const { manifests, errors } = loadAndValidateManifests();
   if (errors.length > 0) {
     console.error('Chain manifest validation failed:\n' + errors.map((e) => `  - ${e}`).join('\n'));
     process.exit(1);
   }
   console.log(`Validated ${manifests.length} chain manifest(s): ${manifests.map((m) => m.slug).join(', ')}`);
+
+  if (checkDns) {
+    Promise.all(
+      manifests.map(async (m) => {
+        const res = await verifyManifestDnsLive(m);
+        if (!res) return true;
+        console.log(
+          `[DNS] ${m.slug}: ${res.approved ? 'APPROVED' : 'UNVERIFIED'} (${res.verifiedCount}/${res.totalCount}, policy=${res.policy})`,
+        );
+        for (const d of res.domains) {
+          console.log(
+            `  - ${d.recordName}: ${d.verified ? `OK (keys: ${d.matchedKeyIds.join(', ')})` : 'NO MATCHING TXT RECORD'}`,
+          );
+        }
+        return res.approved || m.requireDnsApproval === false;
+      }),
+    ).then((results) => {
+      if (results.some((ok) => !ok)) {
+        console.error('One or more manifests failed DNS TXT publisher approval.');
+        process.exit(1);
+      }
+    });
+  }
 }

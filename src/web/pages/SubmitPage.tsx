@@ -7,7 +7,16 @@ interface SubmitPageProps {
 
 const STEP1_CMD = `git clone https://github.com/KeetaNetwork/chainspecing.git
 cd chainspecing && pnpm install
-pnpm cli keygen --alg SLH-DSA-SHA2-128s --id mychain-2026-01`;
+pnpm cli keygen --slug your-chain --id mychain-2026-01 --domains example.com,foundation.example.org`;
+
+const STEP2_DNS = `Host:  _chainspecing.example.com
+Type:  TXT
+Value: v=chainspecing1; slug=your-chain; alg=SLH-DSA-SHA2-128s; pk=<32-byte-pubkey>
+
+# Optional second domain (supports multiple DNS domains; set dnsApprovalPolicy: "any" | "all")
+Host:  _chainspecing.foundation.example.org
+Type:  TXT
+Value: v=chainspecing1; slug=your-chain; alg=SLH-DSA-SHA2-128s; pk=<32-byte-pubkey>`;
 
 const STEP2_MANIFEST = `{
   "slug": "your-chain",
@@ -22,6 +31,9 @@ const STEP2_MANIFEST = `{
   "theoreticalTps": 10000,
   "finalityLabel": "2s",
   "coingeckoId": "optional-coingecko-id",
+  "dnsVerificationDomains": ["example.com", "foundation.example.org"],
+  "dnsApprovalPolicy": "any",
+  "requireDnsApproval": true,
   "reportingMethodology": {
     "summary": "How your team computes TPS, block time, and finality.",
     "tpsUnit": "transactions",
@@ -44,7 +56,7 @@ const STEP2_MANIFEST = `{
   ]
 }`;
 
-const STEP2_CMD = `pnpm validate:chains   # Validate manifest & 32-byte SLH-DSA-128s key`;
+const STEP2_CMD = `pnpm validate:chains --check-dns   # Validates manifest, SLH-DSA-128s key & live DNS TXT records`;
 
 const STEP3_CMD = `CHAINSPECING_SECRET_KEY="<your-64-byte-secret-key>" \\
 pnpm cli publish \\
@@ -155,13 +167,35 @@ export function SubmitPage({ onNavigate }: SubmitPageProps) {
               </div>
               <div className="step-content">
                 <div className="step-head">
+                  <h2 className="step-title">Approve your key via DNS TXT record(s)</h2>
+                  <span className="badge badge-live">Multi-DNS Supported</span>
+                </div>
+                <p className="step-desc">
+                  To prove the network domain owner approves your publisher key, add a <code className="inline-code">TXT</code>{' '}
+                  record at <code className="inline-code">_chainspecing.&lt;domain&gt;</code> on one or more domains you
+                  control. Because <code className="inline-code">SLH-DSA-128s</code> public keys are only 32 bytes, the
+                  entire approval fits in one standard TXT string. Set <code className="inline-code">dnsApprovalPolicy</code>{' '}
+                  to <code className="inline-code">any</code> (redundancy) or <code className="inline-code">all</code>{' '}
+                  (multi-domain quorum).
+                </p>
+                <CopyCodeBlock code={STEP2_DNS} label="DNS TXT Record(s)" />
+              </div>
+            </section>
+
+            <section className="step-row">
+              <div className="step-gutter">
+                <span className="step-num">03</span>
+              </div>
+              <div className="step-content">
+                <div className="step-head">
                   <h2 className="step-title">Open a pull request with your manifest</h2>
                   <span className="badge">Git as PKI</span>
                 </div>
                 <p className="step-desc">
                   Copy <code className="inline-code">chains/_template/manifest.json</code> to{' '}
                   <code className="inline-code">chains/&lt;your-slug&gt;/manifest.json</code>, add your{' '}
-                  <code className="inline-code">publicKeyBase64Url</code>, and confirm acceptance of the{' '}
+                  <code className="inline-code">publicKeyBase64Url</code> and{' '}
+                  <code className="inline-code">dnsVerificationDomains</code>, and confirm acceptance of the{' '}
                   <a
                     href="/terms"
                     onClick={(e) => {
@@ -183,6 +217,7 @@ export function SubmitPage({ onNavigate }: SubmitPageProps) {
                       <ul className="step-checklist">
                         <li>Slug matches folder name under <code className="inline-code">chains/</code></li>
                         <li>Valid 32-byte base64url <code className="inline-code">SLH-DSA-128s</code> public key</li>
+                        <li>Live <code className="inline-code">_chainspecing.&lt;domain&gt;</code> TXT record matching key &amp; slug</li>
                         <li>No edits to other networks&apos; manifests or keys</li>
                         <li><code className="inline-code">/terms</code> checkbox confirmed in PR description</li>
                       </ul>
@@ -194,7 +229,7 @@ export function SubmitPage({ onNavigate }: SubmitPageProps) {
 
             <section className="step-row">
               <div className="step-gutter">
-                <span className="step-num">03</span>
+                <span className="step-num">04</span>
               </div>
               <div className="step-content">
                 <div className="step-head">
@@ -204,7 +239,8 @@ export function SubmitPage({ onNavigate }: SubmitPageProps) {
                 <p className="step-desc">
                   Run a lightweight cron from your own infrastructure using our CLI or{' '}
                   <code className="inline-code">signIngestPayload()</code> helper. Updates are verified in ~2ms at the
-                  Cloudflare edge and throttled to <strong>1 push every 30 seconds</strong> per network.
+                  Cloudflare edge, continuously checked against your DNS TXT record(s), and throttled to{' '}
+                  <strong>1 push every 30 seconds</strong> per network.
                 </p>
                 <CopyCodeBlock code={STEP3_CMD} label="bash" />
               </div>

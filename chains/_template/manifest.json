@@ -32,6 +32,12 @@
     "dataSource": "Public RPC / explorer API / node telemetry",
     "methodologyUrl": "https://github.com/your-org/your-chainspecing-publisher"
   },
+  "dnsVerificationDomains": [
+    "example.com",
+    "foundation.example.org"
+  ],
+  "dnsApprovalPolicy": "any",
+  "requireDnsApproval": true,
   "publisherKeys": [
     {
       "id": "your-chain-2026-01",

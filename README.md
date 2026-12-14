@@ -6,7 +6,7 @@ Operated by [keeta.com](https://keeta.com) for the benefit of a healthy, open, a
 
 ## How It Works
 
-1. **Open Registry via GitHub PR:** Teams register their network metadata, reporting methodology, optional CoinGecko token ID, logo, and a post-quantum **`SLH-DSA-128s` (NIST FIPS 205)** public key under `chains/<slug>/manifest.json`.
+1. **Open Registry via GitHub PR + DNS Verification:** Teams register their network metadata, reporting methodology, optional CoinGecko token ID, logo, `dnsVerificationDomains` (one or more domains), and a post-quantum **`SLH-DSA-128s` (NIST FIPS 205)** public key under `chains/<slug>/manifest.json`. Publishing a `TXT` record at `_chainspecing.<domain>` with `v=chainspecing1; slug=<slug>; alg=SLH-DSA-SHA2-128s; pk=<pubkey>` proves the domain owner approves the publisher key.
 2. **Scoped Post-Quantum Publishing:** Once a pull request is approved and merged, the registered `SLH-DSA-128s` key is authorized to publish signed metrics exclusively to `POST /api/v1/ingest/<slug>` (throttled to 1 update every 30 seconds).
 3. **Transparent Methodology & Terms:** Every listing declares how it calculates TPS, finality, and peak windows. All published stats are self-reported and provided "as is"—under [chainspecing.xyz/terms](https://chainspecing.xyz/terms), we reserve the right to request proof of any published stats and to suspend or remove any listing at any time.
 

@@ -8,6 +8,7 @@ import type {
 } from '../shared/types';
 import { CHAIN_MANIFESTS } from '../generated/registry';
 import { getCoinGeckoMarkets } from './coingecko';
+import { getManifestDnsVerification } from './dns-verify';
 import { computeSettlementMetrics, pollKeetaNetworkLive } from './keeta-poller';
 
 export interface Env {
@@ -53,7 +54,7 @@ interface ChainStateRow {
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
 export const INGEST_THROTTLE_MS = 30_000;
-const SNAPSHOT_KV_KEY = 'snapshot:chains:v5';
+const SNAPSHOT_KV_KEY = 'snapshot:chains:v6';
 const SNAPSHOT_KV_TTL_SEC = 120;
 const SNAPSHOT_MEM_TTL_MS = 30_000;
 
@@ -496,7 +497,13 @@ async function buildChainSummariesFromDb(env: Env): Promise<ChainSummary[]> {
   const coingeckoIds = visibleManifests
     .map((m) => m.coingeckoId)
     .filter((id): id is string => Boolean(id));
-  const marketMap = await getCoinGeckoMarkets(env, coingeckoIds);
+  const [marketMap, dnsEntries] = await Promise.all([
+    getCoinGeckoMarkets(env, coingeckoIds),
+    Promise.all(
+      visibleManifests.map(async (m) => [m.slug, await getManifestDnsVerification(env, m)] as const),
+    ),
+  ]);
+  const dnsMap = Object.fromEntries(dnsEntries);
 
   const summaries: ChainSummary[] = [];
   for (const manifest of visibleManifests) {
@@ -528,6 +535,7 @@ async function buildChainSummariesFromDb(env: Env): Promise<ChainSummary[]> {
     summaries.push({
       manifest,
       market: manifest.coingeckoId ? (marketMap[manifest.coingeckoId] ?? null) : null,
+      dnsVerification: dnsMap[manifest.slug] ?? null,
       live: Boolean(st) && !stale,
       stale,
       lastUpdated: lastTs,

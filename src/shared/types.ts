@@ -29,6 +29,24 @@ export interface PublisherKey {
   addedAt: string;
 }
 
+export type DnsApprovalPolicy = 'any' | 'all';
+
+export interface DnsDomainVerification {
+  domain: string;
+  recordName: string;
+  verified: boolean;
+  matchedKeyIds: string[];
+  checkedAt: number;
+}
+
+export interface DnsVerificationSummary {
+  policy: DnsApprovalPolicy;
+  approved: boolean;
+  verifiedCount: number;
+  totalCount: number;
+  domains: DnsDomainVerification[];
+}
+
 export interface HistoricalBaseline {
   capturedAt: string;
   maxTpsSustained: number;
@@ -64,6 +82,9 @@ export interface ChainManifest {
   methodologyNotes: string;
   reportingMethodology?: ReportingMethodology;
   historicalBaseline?: HistoricalBaseline;
+  dnsVerificationDomains?: string[];
+  dnsApprovalPolicy?: DnsApprovalPolicy;
+  requireDnsApproval?: boolean;
   publisherKeys: PublisherKey[];
 }
 
@@ -126,6 +147,7 @@ export interface TokenMarketData {
 export interface ChainSummary {
   manifest: ChainManifest;
   market: TokenMarketData | null;
+  dnsVerification: DnsVerificationSummary | null;
   live: boolean;
   stale: boolean;
   lastUpdated: number | null;

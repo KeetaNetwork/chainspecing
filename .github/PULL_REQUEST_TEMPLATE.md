@@ -6,10 +6,11 @@
 **Architecture:** `Linear` / `DAG` / `Sharded`
 **Collector / Methodology Repo URL (optional but recommended):** 
 
-### PQC Key Checklist (`SLH-DSA-SHA2-128s`, NIST FIPS 205)
-- [ ] Generated keypair locally with `pnpm cli keygen` (private key NEVER committed).
+### PQC Key & DNS Ownership Checklist (`SLH-DSA-SHA2-128s`, NIST FIPS 205)
+- [ ] Generated keypair locally with `pnpm cli keygen --slug <slug> --domains <your-domain>` (private key NEVER committed).
 - [ ] Added 32-byte `SLH-DSA-SHA2-128s` `publicKeyBase64Url` under `publisherKeys` in `chains/<slug>/manifest.json`.
-- [ ] Verified locally with `pnpm validate:chains`.
+- [ ] Added `dnsVerificationDomains` (one or more domains owned by the network/foundation) and published `TXT` record(s) at `_chainspecing.<domain>` with `v=chainspecing1; slug=<slug>; alg=SLH-DSA-SHA2-128s; pk=<publicKeyBase64Url>`.
+- [ ] Verified locally with `pnpm validate:chains --check-dns` (or `pnpm cli verify-dns <slug>`).
 - [ ] Did not modify any other network's manifest or keys.
 
 ### Self-Reported Stats & Terms Acceptance (Required)

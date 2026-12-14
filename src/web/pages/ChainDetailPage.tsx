@@ -560,6 +560,26 @@ export function ChainDetailPage({ slug, chains, onNavigate }: ChainDetailPagePro
                     <span className="mono">{proof.repEndpoints.length} endpoints</span>
                   </div>
                 )}
+                {chain.dnsVerification && chain.dnsVerification.totalCount > 0 && (
+                  <div style={{ marginTop: 8, paddingTop: 10, borderTop: '1px solid var(--border-light)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                      <strong>DNS Domain Approval ({chain.dnsVerification.verifiedCount}/{chain.dnsVerification.totalCount})</strong>
+                      <span className={`badge ${chain.dnsVerification.approved ? 'badge-live' : 'badge-stale'}`}>
+                        {chain.dnsVerification.approved ? '✓ Approved' : 'Unverified'} · policy:{chain.dnsVerification.policy}
+                      </span>
+                    </div>
+                    <div className="method-list">
+                      {chain.dnsVerification.domains.map((d) => (
+                        <div key={d.domain} className="method-row" style={{ padding: '6px 0' }}>
+                          <span className="method-key" style={{ textTransform: 'none' }}>{d.recordName}</span>
+                          <span className="method-val mono" style={{ fontSize: 11.5 }}>
+                            {d.verified ? `✓ Approved (${d.matchedKeyIds.join(', ')})` : '✗ No matching TXT record'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div style={{ marginTop: 8 }}>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 6 }}>
                     Embed live SVG badge in your README:
