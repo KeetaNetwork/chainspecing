@@ -37,6 +37,8 @@ export interface DnsDomainVerification {
   verified: boolean;
   matchedKeyIds: string[];
   checkedAt: number;
+  /** Set when DNS could not be queried, so a missing match says nothing about the record itself */
+  lookupFailed?: boolean;
 }
 
 export interface DnsVerificationSummary {

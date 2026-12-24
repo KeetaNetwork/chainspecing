@@ -8,8 +8,14 @@ export interface DnsCacheEnv {
 // Cache DNS TXT verification results for 1 hour (minimal external DoH lookups, near-$0 cost)
 const DNS_CACHE_TTL_SEC = 3600;
 const DNS_MEM_TTL_MS = 15 * 60_000;
+// A failed lookup is not a verdict on the record: retry after a minute (the shortest TTL KV accepts)
+const DNS_FAILED_TTL_SEC = 60;
 
 const memDnsCache = new Map<string, { ts: number; summary: DnsVerificationSummary }>();
+
+function hasFailedLookup(summary: DnsVerificationSummary): boolean {
+  return summary.domains.some((d) => d.lookupFailed);
+}
 
 export async function getManifestDnsVerification(
   env: DnsCacheEnv,
@@ -29,8 +35,9 @@ export async function getManifestDnsVerification(
 
   if (!forceRefresh) {
     const mem = memDnsCache.get(cacheKey);
-    if (mem && now - mem.ts < DNS_MEM_TTL_MS) {
-      return mem.summary;
+    if (mem) {
+      const memTtlMs = hasFailedLookup(mem.summary) ? DNS_FAILED_TTL_SEC * 1000 : DNS_MEM_TTL_MS;
+      if (now - mem.ts < memTtlMs) return mem.summary;
     }
 
     const cachedRaw = await env.KV.get(cacheKey);
@@ -49,7 +56,9 @@ export async function getManifestDnsVerification(
   if (!summary) return null;
 
   memDnsCache.set(cacheKey, { ts: now, summary });
-  await env.KV.put(cacheKey, JSON.stringify(summary), { expirationTtl: DNS_CACHE_TTL_SEC });
+  await env.KV.put(cacheKey, JSON.stringify(summary), {
+    expirationTtl: hasFailedLookup(summary) ? DNS_FAILED_TTL_SEC : DNS_CACHE_TTL_SEC,
+  });
   return summary;
 }
 

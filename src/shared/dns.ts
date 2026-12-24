@@ -145,10 +145,13 @@ const DOH_PROVIDERS = [
   'https://dns.google/resolve',
 ];
 
+/**
+ * Returns the TXT records of `recordName` (empty when it has none), or null when no provider could answer.
+ */
 export async function queryTxtRecordsViaDoh(
   recordName: string,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
-): Promise<string[]> {
+): Promise<string[] | null> {
   for (const base of DOH_PROVIDERS) {
     try {
       const url = `${base}?name=${encodeURIComponent(recordName)}&type=TXT`;
@@ -162,6 +165,8 @@ export async function queryTxtRecordsViaDoh(
         // NXDOMAIN — record genuinely does not exist
         return [];
       }
+      // SERVFAIL, REFUSED, etc. arrive as HTTP 200 but are not an answer; try the secondary provider
+      if (json.Status !== 0) continue;
       const answers = (json.Answer ?? [])
         .filter((a) => a.type === 16 && typeof a.data === 'string')
         .map((a) => a.data!);
@@ -170,7 +175,7 @@ export async function queryTxtRecordsViaDoh(
       // Fall through to secondary DoH provider
     }
   }
-  return [];
+  return null;
 }
 
 export async function verifyManifestDnsLive(
@@ -189,18 +194,20 @@ export async function verifyManifestDnsLive(
       const domain = normalizeDomain(rawDomain);
       const recordName = getDnsRecordName(domain);
       const txtRecords = await queryTxtRecordsViaDoh(recordName, fetchFn);
+      let lookupFailed = txtRecords === null;
       let matchedKeyIds = matchTxtRecordsAgainstKeys({
         slug: manifest.slug,
-        txtRecords,
+        txtRecords: txtRecords ?? [],
         activeKeys,
       });
 
       // Convenience fallback: also check apex <domain> TXT if _chainspecing.<domain> had no match
       if (matchedKeyIds.length === 0 && recordName !== domain) {
         const apexTxt = await queryTxtRecordsViaDoh(domain, fetchFn);
+        lookupFailed ||= apexTxt === null;
         matchedKeyIds = matchTxtRecordsAgainstKeys({
           slug: manifest.slug,
-          txtRecords: apexTxt,
+          txtRecords: apexTxt ?? [],
           activeKeys,
         });
       }
@@ -211,6 +218,7 @@ export async function verifyManifestDnsLive(
         verified: matchedKeyIds.length > 0,
         matchedKeyIds,
         checkedAt: now,
+        ...(lookupFailed && matchedKeyIds.length === 0 ? { lookupFailed } : {}),
       };
     }),
   );
