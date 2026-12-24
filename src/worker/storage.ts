@@ -424,12 +424,13 @@ export async function pollAllKeetaNetworks(env: Env): Promise<void> {
     env.DB.prepare('DELETE FROM used_nonces WHERE expires_at < ?').bind(nowPrune),
   ]);
 
-  // Pre-warm global KV snapshot so web visitors read from edge/KV with 0 D1 reads
-  await refreshChainsSnapshot(env);
+  // Pre-warm global KV snapshot so web visitors read from edge/KV with 0 D1 reads.
+  // The networks were polled just now: a bootstrap poll here would never end for one that cannot be reached.
+  await refreshChainsSnapshot(env, false);
 }
 
-export async function refreshChainsSnapshot(env: Env): Promise<ChainSummary[]> {
-  const chains = await buildChainSummariesFromDb(env);
+export async function refreshChainsSnapshot(env: Env, bootstrapKeeta = true): Promise<ChainSummary[]> {
+  const chains = await buildChainSummariesFromDb(env, bootstrapKeeta);
   const now = Date.now();
   memChainsSnapshot = { ts: now, chains };
   await env.KV.put(SNAPSHOT_KV_KEY, JSON.stringify({ ts: now, chains }), {
@@ -463,7 +464,7 @@ export async function getChainSummaries(env: Env): Promise<ChainSummary[]> {
   return refreshChainsSnapshot(env);
 }
 
-async function buildChainSummariesFromDb(env: Env): Promise<ChainSummary[]> {
+async function buildChainSummariesFromDb(env: Env, bootstrapKeeta: boolean): Promise<ChainSummary[]> {
   const now = Date.now();
   const visibleManifests: ChainManifest[] = [];
   for (const m of CHAIN_MANIFESTS) {
@@ -479,9 +480,9 @@ async function buildChainSummariesFromDb(env: Env): Promise<ChainSummary[]> {
   }
 
   // Cold-boot convenience: if no Keeta state exists yet (or older than 60s on first hit), poll live immediately
-  const needsKeetaBootstrap = visibleManifests.some(
-    (m) => m.ingestionMode === 'keeta-sdk-live' && !stateMap.has(m.slug),
-  );
+  const needsKeetaBootstrap =
+    bootstrapKeeta &&
+    visibleManifests.some((m) => m.ingestionMode === 'keeta-sdk-live' && !stateMap.has(m.slug));
   if (needsKeetaBootstrap) {
     await pollAllKeetaNetworks(env);
     const refreshed = await env.DB.prepare('SELECT * FROM chain_state').all<ChainStateRow>();
