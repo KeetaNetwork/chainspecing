@@ -241,11 +241,27 @@ export async function recordSample(params: {
       ON CONFLICT(slug, hour_ts) DO UPDATE SET
         avg_tps = ((samples_hourly.avg_tps * samples_hourly.sample_count) + excluded.avg_tps) / (samples_hourly.sample_count + 1),
         max_tps = MAX(samples_hourly.max_tps, excluded.max_tps),
-        avg_bps = COALESCE(excluded.avg_bps, samples_hourly.avg_bps),
-        avg_ops_per_block = COALESCE(excluded.avg_ops_per_block, samples_hourly.avg_ops_per_block),
+        avg_bps = COALESCE(
+          ((samples_hourly.avg_bps * samples_hourly.sample_count) + excluded.avg_bps) / (samples_hourly.sample_count + 1),
+          excluded.avg_bps,
+          samples_hourly.avg_bps
+        ),
+        avg_ops_per_block = COALESCE(
+          ((samples_hourly.avg_ops_per_block * samples_hourly.sample_count) + excluded.avg_ops_per_block) / (samples_hourly.sample_count + 1),
+          excluded.avg_ops_per_block,
+          samples_hourly.avg_ops_per_block
+        ),
         tx_count = samples_hourly.tx_count + excluded.tx_count,
-        avg_block_time_ms = COALESCE(excluded.avg_block_time_ms, samples_hourly.avg_block_time_ms),
-        avg_finality_ms = COALESCE(excluded.avg_finality_ms, samples_hourly.avg_finality_ms),
+        avg_block_time_ms = COALESCE(
+          ((samples_hourly.avg_block_time_ms * samples_hourly.sample_count) + excluded.avg_block_time_ms) / (samples_hourly.sample_count + 1),
+          excluded.avg_block_time_ms,
+          samples_hourly.avg_block_time_ms
+        ),
+        avg_finality_ms = COALESCE(
+          ((samples_hourly.avg_finality_ms * samples_hourly.sample_count) + excluded.avg_finality_ms) / (samples_hourly.sample_count + 1),
+          excluded.avg_finality_ms,
+          samples_hourly.avg_finality_ms
+        ),
         sample_count = samples_hourly.sample_count + 1`,
     ).bind(
       manifest.slug,
