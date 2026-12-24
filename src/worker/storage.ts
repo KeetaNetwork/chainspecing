@@ -54,6 +54,8 @@ interface ChainStateRow {
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
 export const INGEST_THROTTLE_MS = 30_000;
+// A network publishing at the full allowed rate stores this many raw samples in 24h (both ends included)
+const MAX_RAW_SAMPLES_24H = 86_400_000 / INGEST_THROTTLE_MS + 1;
 const SNAPSHOT_KV_KEY = 'snapshot:chains:v6';
 const SNAPSHOT_KV_TTL_SEC = 120;
 const SNAPSHOT_MEM_TTL_MS = 30_000;
@@ -585,9 +587,9 @@ export async function getChainHistory(env: Env, slug: string, range: string): Pr
     const since = now - (safeRange === '1h' ? 3_600_000 : 86_400_000);
     const rows = await env.DB.prepare(
       `SELECT ts, tps, bps, ops_per_block, tx_count_window, block_time_ms, finality_ms
-       FROM samples_raw WHERE slug = ? AND ts >= ? ORDER BY ts ASC LIMIT 1440`,
+       FROM samples_raw WHERE slug = ? AND ts >= ? ORDER BY ts ASC LIMIT ?`,
     )
-      .bind(slug, since)
+      .bind(slug, since, MAX_RAW_SAMPLES_24H)
       .all<{
         ts: number;
         tps: number;
